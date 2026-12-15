@@ -65,7 +65,7 @@ android {
 
 dependencies {
     // Compose BOM for version management (compatible with Kotlin 1.9.22)
-    implementation(platform("androidx.compose:compose-bom:2024.10.00"))
+    implementation(platform("androidx.compose:compose-bom:2024.06.00"))
     
     // Core Android
     implementation("androidx.core:core-ktx:1.12.0")
