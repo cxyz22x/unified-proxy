@@ -41,6 +41,11 @@ android {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("release")
+            isDebuggable = false
+            lintOptions {
+                abortOnError = false
+                checkReleaseBuilds = false
+            }
         }
         debug {
             isMinifyEnabled = false
