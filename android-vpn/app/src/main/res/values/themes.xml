@@ -35,13 +35,10 @@
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
         
-        <!-- Shape -->
+        <!-- Shape - Sharp corners (0dp) via default Material3 -->
         <item name="shapeAppearanceCornerSmall">@style/ShapeAppearance.UnifiedProxyVpn.Small</item>
         <item name="shapeAppearanceCornerMedium">@style/ShapeAppearance.UnifiedProxyVpn.Medium</item>
         <item name="shapeAppearanceCornerLarge">@style/ShapeAppearance.UnifiedProxyVpn.Large</item>
-        
-        <!-- Typography -->
-        <item name="android:fontFamily">@font/roboto</item>
     </style>
 
     <style name="Theme.UnifiedProxyVpn.NoActionBar" parent="Theme.UnifiedProxyVpn">
@@ -50,17 +47,17 @@
     </style>
 
     <!-- Shape Appearances - Sharp corners (0dp) -->
-    <style name="ShapeAppearance.UnifiedProxyVpn.Small" parent="ShapeAppearance.Material3.Corner.Small">
+    <style name="ShapeAppearance.UnifiedProxyVpn.Small" parent="Widget.Material3.Button">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">0dp</item>
     </style>
 
-    <style name="ShapeAppearance.UnifiedProxyVpn.Medium" parent="ShapeAppearance.Material3.Corner.Medium">
+    <style name="ShapeAppearance.UnifiedProxyVpn.Medium" parent="Widget.Material3.Button">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">0dp</item>
     </style>
 
-    <style name="ShapeAppearance.UnifiedProxyVpn.Large" parent="ShapeAppearance.Material3.Corner.Large">
+    <style name="ShapeAppearance.UnifiedProxyVpn.Large" parent="Widget.Material3.Button">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">0dp</item>
     </style>
