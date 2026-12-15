@@ -2,6 +2,7 @@ package backend
 
 import (
 	"context"
+	"net/http"
 
 	"github.com/cxyz22x/unified-proxy/internal/protocol"
 )
@@ -44,17 +45,15 @@ func InitAll(ctx context.Context, configs map[string]map[string]any) (map[string
 	return backends, nil
 }
 
-type Backend interface {
-	Name() string
-	Init(ctx context.Context, config map[string]any) error
-	ChatCompletion(ctx context.Context, req *protocol.OpenAIRequest) (*protocol.OpenAIResponse, error)
-	ChatCompletionStream(ctx context.Context, req *protocol.OpenAIRequest, callback func(*protocol.OpenAIResponse) error) error
-	ListModels(ctx context.Context) ([]protocol.Model, error)
-	HealthCheck(ctx context.Context) error
-	Shutdown(ctx context.Context) error
-	SetHTTPClient(client HTTPClient)
+// HTTPClientWrapper wraps net/http client for backend interface
+type HTTPClientWrapper struct {
+	client *http.Client
 }
 
-type HTTPClient interface {
-	Do(req *http.Request) (*http.Response, error)
+func (w *HTTPClientWrapper) Do(req *http.Request) (*http.Response, error) {
+	return w.client.Do(req)
+}
+
+func NewHTTPClientWrapper(client *http.Client) HTTPClient {
+	return &HTTPClientWrapper{client: client}
 }
