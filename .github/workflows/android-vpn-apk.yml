@@ -29,8 +29,70 @@ env:
   GRADLE_OPTS: "-Xmx4096m -Dorg.gradle.daemon=false"
 
 jobs:
+  build-so:
+    name: Build libunified_proxy.so
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64-v8a, x86_64]
+        include:
+          - arch: arm64-v8a
+            goarch: arm64
+            ndk_arch: aarch64
+          - arch: x86_64
+            goarch: amd64
+            ndk_arch: x86_64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install NDK r26d
+        run: |
+          wget -q https://dl.google.com/android/repository/android-ndk-r26d-linux.zip
+          unzip -q android-ndk-r26d-linux.zip
+          echo "NDK_ROOT=$(pwd)/android-ndk-r26d" >> $GITHUB_ENV
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          cache: false
+
+      - name: Build libunified_proxy.so for ${{ matrix.arch }}
+        env:
+          CGO_ENABLED: 1
+          GOOS: android
+          GOARCH: ${{ matrix.goarch }}
+          CC: ${{ env.NDK_ROOT }}/toolchains/llvm/prebuilt/linux-x86_64/bin/${{ matrix.ndk_arch }}-linux-android24-clang
+          CXX: ${{ env.NDK_ROOT }}/toolchains/llvm/prebuilt/linux-x86_64/bin/${{ matrix.ndk_arch }}-linux-android24-clang++
+          CGO_CFLAGS: "-fPIC"
+          CGO_LDFLAGS: "-fPIC -shared -ldl"
+        run: |
+          go mod tidy
+          go build -v -buildmode=c-shared -o libunified_proxy.so ./cmd/android-lib
+
+      - name: Verify library
+        run: |
+          ls -la libunified_proxy.so
+          file libunified_proxy.so
+          READELF=$(find ${{ env.NDK_ROOT }} -name "*readelf" -type f | head -1)
+          if [ -n "$READELF" ]; then
+            $READELF -d libunified_proxy.so | grep NEEDED
+          else
+            echo "readelf not found, skipping NEEDED check"
+          fi
+
+      - name: Upload .so artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: unified-proxy-android-${{ matrix.arch }}
+          path: libunified_proxy.so
+          retention-days: 30
+
   build:
     name: Build APK (${{ matrix.abi }})
+    needs: build-so
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
