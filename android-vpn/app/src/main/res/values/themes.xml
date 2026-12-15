@@ -1,13 +1,8 @@
 <resources>
-    <!-- Monochrome Theme - Forced Dark (Material3 compatible via compose) -->
-    <style name="Theme.UnifiedProxyVpn" parent="android:Theme.Material.NoActionBar">
-        <!-- Primary colors - Monochrome -->
-        <item name="colorPrimary">@color/white</item>
-        <item name="colorPrimaryDark">@color/gray_200</item>
-        <item name="colorAccent">@color/gray_300</item>
-        
-        <!-- Background -->
-        <item name="android:colorBackground">@color/black</item>
+    <!-- Minimal Theme - Let Compose/Material3 handle UI theming -->
+    <style name="Theme.UnifiedProxyVpn" parent="Theme.AppCompat.NoActionBar">
+        <!-- Window background -->
+        <item name="android:windowBackground">@color/black</item>
         
         <!-- Status bar -->
         <item name="android:statusBarColor">@color/black</item>
@@ -17,10 +12,5 @@
         
         <!-- Force dark mode -->
         <item name="android:forceDarkAllowed">true</item>
-    </style>
-
-    <style name="Theme.UnifiedProxyVpn.NoActionBar" parent="Theme.UnifiedProxyVpn">
-        <item name="windowActionBar">false</item>
-        <item name="windowNoTitle">true</item>
     </style>
 </resources>
