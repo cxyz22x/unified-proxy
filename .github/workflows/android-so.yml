@@ -55,7 +55,7 @@ jobs:
           CGO_LDFLAGS: "-fPIC -shared -ldl"
         run: |
           go mod tidy
-          go build -v -buildmode=c-shared -o libunified_proxy_${{ matrix.arch }}.so ./internal/jni
+          go build -v -buildmode=c-shared -o libunified_proxy_${{ matrix.arch }}.so ./cmd/android-lib
 
       - name: Verify library
         run: |
