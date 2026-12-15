@@ -122,11 +122,11 @@ class SettingsRepository(private val context: android.content.Context) {
     
     fun loadProxies(): List<ProxyConfig> {
         val jsonStr = prefs.getString(KEY_PROXY_LIST, "[]") ?: "[]"
-        return json.decodeFromString(List<ProxyConfig>.serializer(), jsonStr)
+        return json.decodeFromString(serializer<List<ProxyConfig>>(), jsonStr)
     }
     
     fun saveProxies(proxies: List<ProxyConfig>) {
-        val jsonStr = json.encodeToString(List<ProxyConfig>.serializer(), proxies)
+        val jsonStr = json.encodeToString(serializer<List<ProxyConfig>>(), proxies)
         prefs.edit().putString(KEY_PROXY_LIST, jsonStr).apply()
     }
     
