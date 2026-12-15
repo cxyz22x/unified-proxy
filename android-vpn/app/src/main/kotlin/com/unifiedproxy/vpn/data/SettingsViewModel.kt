@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.mutableStateOf
 import com.unifiedproxy.vpn.UnifiedNativeBridge
 import com.unifiedproxy.vpn.ProxyConfig
 import kotlinx.coroutines.launch
@@ -12,25 +11,26 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.serializer
 
 class SettingsViewModel(application: Application, private val repository: SettingsRepository) : AndroidViewModel(application) {
     
     // Backend selection
-    private val _selectedBackend = mutableStateOf("vpn")
+    private val _selectedBackend = MutableStateFlow("vpn")
     val selectedBackend = _selectedBackend.asStateFlow()
     
     // VPN settings
-    private val _autoConnect = mutableStateOf(repository.getAutoConnect())
+    private val _autoConnect = MutableStateFlow(repository.getAutoConnect())
     val autoConnect = _autoConnect.asStateFlow()
     
-    private val _routeMode = mutableStateOf(repository.getRouteMode())
+    private val _routeMode = MutableStateFlow(repository.getRouteMode())
     val routeMode = _routeMode.asStateFlow()
     
     // Proxy list
-    private val _proxyList = mutableStateOf<List<ProxyConfig>>(emptyList())
+    private val _proxyList = MutableStateFlow<List<ProxyConfig>>(emptyList())
     val proxyList = _proxyList.asStateFlow()
     
-    private val _selectedProxy = mutableStateOf<ProxyConfig?>(repository.getSelectedProxy())
+    private val _selectedProxy = MutableStateFlow<ProxyConfig?>(repository.getSelectedProxy())
     val selectedProxy = _selectedProxy.asStateFlow()
     
     init {
