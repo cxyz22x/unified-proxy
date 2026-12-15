@@ -45,7 +45,6 @@ android {
             lint {
                 abortOnError = false
                 checkReleaseBuilds = false
-                isEnabled = true
             }
         }
         debug {
