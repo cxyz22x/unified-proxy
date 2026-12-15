@@ -39,9 +39,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.livedata.observeAsState
+import androidx.lifecycle.compose.observeAsState
 import androidx.compose.foundation.layout.wrapContentSize
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.unifiedproxy.vpn.R
 import com.unifiedproxy.vpn.ProxyConfig

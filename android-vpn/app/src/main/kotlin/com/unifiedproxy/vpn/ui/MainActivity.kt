@@ -11,12 +11,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.unifiedproxy.vpn.data.SettingsViewModel
 import com.unifiedproxy.vpn.R
 import dagger.hilt.android.AndroidEntryPoint
-import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-    @Inject
-    lateinit var viewModelFactory: SettingsViewModel.Factory
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,7 +22,7 @@ class MainActivity : ComponentActivity() {
         
         setContent {
             MaterialTheme {
-                val viewModel: SettingsViewModel = hiltViewModel(factory = viewModelFactory)
+                val viewModel: SettingsViewModel = hiltViewModel<SettingsViewModel>()
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
