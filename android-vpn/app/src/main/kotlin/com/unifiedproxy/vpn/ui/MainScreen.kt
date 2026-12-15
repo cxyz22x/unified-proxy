@@ -39,7 +39,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.observeAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.lifecycle.lifecycleScope
 import com.unifiedproxy.vpn.R
@@ -54,9 +54,9 @@ import kotlinx.coroutines.delay
 fun MainScreen(viewModel: SettingsViewModel) {
     var selectedTab by remember { mutableStateOf(0) }
     val vpnState by remember { mutableStateOf(VpnState.Disconnected) }
-    val proxyList by viewModel.proxyList.observeAsState(emptyList())
-    val selectedBackend by viewModel.selectedBackend.observeAsState("vpn")
-    val isAutoConnect by viewModel.autoConnect.observeAsState(false)
+    val proxyList by viewModel.proxyList.collectAsStateWithLifecycle(emptyList())
+    val selectedBackend by viewModel.selectedBackend.collectAsStateWithLifecycle("vpn")
+    val isAutoConnect by viewModel.autoConnect.collectAsStateWithLifecycle(false)
     
     Column(modifier = Modifier.fillMaxSize()) {
         // Top App Bar
@@ -94,7 +94,7 @@ fun MainScreen(viewModel: SettingsViewModel) {
                 2 -> SettingsTab(
                     isAutoConnect = isAutoConnect,
                     onAutoConnectChange = { viewModel.setAutoConnect(it) },
-                    routeMode = viewModel.routeMode.observeAsState("system").value,
+                    routeMode = viewModel.routeMode.collectAsStateWithLifecycle("system").value,
                     onRouteModeChange = { viewModel.setRouteMode(it) }
                 )
                 3 -> LogsTab()

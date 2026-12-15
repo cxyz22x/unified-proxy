@@ -2,49 +2,58 @@ package com.unifiedproxy.vpn.data
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.mutableStateOf
 import com.unifiedproxy.vpn.UnifiedNativeBridge
 import com.unifiedproxy.vpn.ProxyConfig
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 
 class SettingsViewModel(application: Application, private val repository: SettingsRepository) : AndroidViewModel(application) {
     
     // Backend selection
-    val selectedBackend = MutableLiveData<String>("vpn")
+    private val _selectedBackend = mutableStateOf("vpn")
+    val selectedBackend = _selectedBackend.asStateFlow()
     
     // VPN settings
-    val autoConnect = MutableLiveData<Boolean>(repository.getAutoConnect())
-    val routeMode = MutableLiveData<String>(repository.getRouteMode())
+    private val _autoConnect = mutableStateOf(repository.getAutoConnect())
+    val autoConnect = _autoConnect.asStateFlow()
+    
+    private val _routeMode = mutableStateOf(repository.getRouteMode())
+    val routeMode = _routeMode.asStateFlow()
     
     // Proxy list
-    val proxyList = MutableLiveData<List<ProxyConfig>>(emptyList())
-    val selectedProxy = MutableLiveData<ProxyConfig?>(repository.getSelectedProxy())
+    private val _proxyList = mutableStateOf<List<ProxyConfig>>(emptyList())
+    val proxyList = _proxyList.asStateFlow()
+    
+    private val _selectedProxy = mutableStateOf<ProxyConfig?>(repository.getSelectedProxy())
+    val selectedProxy = _selectedProxy.asStateFlow()
     
     init {
         loadProxies()
     }
     
     fun setSelectedBackend(backend: String) {
-        selectedBackend.value = backend
+        _selectedBackend.value = backend
         repository.saveSelectedBackend(backend)
     }
     
     fun setAutoConnect(enabled: Boolean) {
-        autoConnect.value = enabled
+        _autoConnect.value = enabled
         repository.saveAutoConnect(enabled)
     }
     
     fun setRouteMode(mode: String) {
-        routeMode.value = mode
+        _routeMode.value = mode
         repository.saveRouteMode(mode)
     }
     
     fun setSelectedProxy(proxy: ProxyConfig?) {
-        selectedProxy.value = proxy
+        _selectedProxy.value = proxy
         if (proxy != null) {
             repository.saveSelectedProxy(proxy)
             // Apply to native VPN
@@ -53,20 +62,20 @@ class SettingsViewModel(application: Application, private val repository: Settin
     }
     
     fun getSelectedProxy(): ProxyConfig? {
-        return selectedProxy.value
+        return _selectedProxy.value
     }
     
     fun refreshProxies() {
         viewModelScope.launch {
             val proxies = repository.fetchProxies()
-            proxyList.postValue(proxies)
+            _proxyList.value = proxies
         }
     }
     
     private fun loadProxies() {
         viewModelScope.launch {
             val proxies = repository.loadProxies()
-            proxyList.postValue(proxies)
+            _proxyList.value = proxies
         }
     }
     
