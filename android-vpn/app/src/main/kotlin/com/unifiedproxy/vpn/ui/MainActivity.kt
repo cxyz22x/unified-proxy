@@ -3,10 +3,8 @@ package com.unifiedproxy.vpn.ui
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.viewModels
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.unifiedproxy.vpn.data.SettingsViewModel
 import com.unifiedproxy.vpn.R
@@ -17,8 +15,6 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
     @Inject
     lateinit var viewModelFactory: SettingsViewModel.Factory
-    
-    private val viewModel: SettingsViewModel by hiltViewModel { viewModelFactory }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -27,6 +23,7 @@ class MainActivity : ComponentActivity() {
         
         setContent {
             MaterialTheme {
+                val viewModel: SettingsViewModel = hiltViewModel { viewModelFactory }
                 Surface(
                     modifier = androidx.compose.ui.Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
