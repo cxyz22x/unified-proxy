@@ -53,7 +53,13 @@ jobs:
         run: |
           ls -la libunified_proxy.so
           file libunified_proxy.so
-          ${{ env.NDK_ROOT }}/toolchains/llvm/prebuilt/linux-x86_64/bin/${{ matrix.ndk_arch }}-linux-android-readelf -d libunified_proxy.so | grep NEEDED
+          # Find readelf (path varies by NDK version)
+          READELF=$(find ${{ env.NDK_ROOT }} -name "*readelf" -type f | head -1)
+          if [ -n "$READELF" ]; then
+            $READELF -d libunified_proxy.so | grep NEEDED
+          else
+            echo "readelf not found, skipping NEEDED check"
+          fi
 
       - name: Upload artifact for VPN app
         uses: actions/upload-artifact@v4
