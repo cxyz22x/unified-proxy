@@ -54,21 +54,20 @@ jobs:
           CGO_CFLAGS: "-fPIC ${{ matrix.cflags }}"
           CGO_LDFLAGS: "-fPIC -shared -ldl"
         run: |
-          cd unified-proxy
           go mod tidy
           go build -v -buildmode=c-shared -o libunified_proxy_${{ matrix.arch }}.so ./internal/jni
 
       - name: Verify library
         run: |
-          ls -la unified-proxy/libunified_proxy_${{ matrix.arch }}.so
-          file unified-proxy/libunified_proxy_${{ matrix.arch }}.so
-          ${{ env.NDK_ROOT }}/toolchains/llvm/prebuilt/linux-x86_64/bin/${{ matrix.ndk_arch }}-linux-android-readelf -d unified-proxy/libunified_proxy_${{ matrix.arch }}.so | grep NEEDED
+          ls -la libunified_proxy_${{ matrix.arch }}.so
+          file libunified_proxy_${{ matrix.arch }}.so
+          ${{ env.NDK_ROOT }}/toolchains/llvm/prebuilt/linux-x86_64/bin/${{ matrix.ndk_arch }}-linux-android-readelf -d libunified_proxy_${{ matrix.arch }}.so | grep NEEDED
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: libunified_proxy-${{ matrix.arch }}
-          path: unified-proxy/libunified_proxy_${{ matrix.arch }}.so
+          path: libunified_proxy_${{ matrix.arch }}.so
           retention-days: 30
 
   release:
