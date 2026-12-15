@@ -158,13 +158,13 @@ jobs:
       - name: Build APK
         run: |
           cd android-vpn
-          ./gradlew assembleDebug -Pabi=${{ matrix.abi }}
+          ./gradlew assembleRelease -Pabi=${{ matrix.abi }}
       
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: unified-proxy-vpn-apk-${{ matrix.abi }}
-          path: android-vpn/app/build/outputs/apk/debug/*.apk
+          path: android-vpn/app/build/outputs/apk/release/*.apk
           retention-days: 30
 
   release:
@@ -189,7 +189,7 @@ jobs:
           tag_name: v${{ github.event.inputs.version }}
           name: UnifiedProxy VPN v${{ github.event.inputs.version }}
           body: |
-            ## UnifiedProxy VPN - Android VPN Client (Debug Build)
+            ## UnifiedProxy VPN - Android VPN Client (Release Build)
             
             ### Features
             - **Unified Proxy Framework**: Supports 10+ backends (OpenCode, Mistral, Cline, Venice, NVIDIA, Copilot, Perplexity, EdgeOne, VPN, V2-TUN)
