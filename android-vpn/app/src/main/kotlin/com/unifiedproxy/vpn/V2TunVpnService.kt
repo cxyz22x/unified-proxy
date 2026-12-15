@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.Serializable
 
 /**
  * V2TunVpnService - Android VPN service that integrates with V2-TUN via JNI
@@ -160,6 +161,7 @@ object V2TunNative {
 /**
  * Proxy Configuration Model
  */
+@Serializable
 data class ProxyConfig(
     val id: String,
     val name: String,

@@ -21,7 +21,7 @@ object AppModule {
     
     @Provides
     @Singleton
-    fun provideViewModelFactory(repository: SettingsRepository): SettingsViewModel.Factory {
-        return SettingsViewModel.Factory(repository)
+        fun provideViewModelFactory(@dagger.hilt.android.qualifiers.ApplicationContext context: Context, repository: SettingsRepository): SettingsViewModel.Factory {
+            return SettingsViewModel.Factory(context as android.app.Application, repository)
     }
 }

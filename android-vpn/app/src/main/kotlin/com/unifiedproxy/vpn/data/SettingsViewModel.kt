@@ -52,6 +52,10 @@ class SettingsViewModel(application: Application, private val repository: Settin
         }
     }
     
+    fun getSelectedProxy(): ProxyConfig? {
+        return selectedProxy.value
+    }
+    
     fun refreshProxies() {
         viewModelScope.launch {
             val proxies = repository.fetchProxies()
@@ -118,7 +122,7 @@ class SettingsRepository(private val context: android.content.Context) {
     
     fun loadProxies(): List<ProxyConfig> {
         val jsonStr = prefs.getString(KEY_PROXY_LIST, "[]")
-        return json.decodeFromString(jsonStr)
+        return json.decodeFromString<List<ProxyConfig>>(jsonStr)
     }
     
     fun saveProxies(proxies: List<ProxyConfig>) {

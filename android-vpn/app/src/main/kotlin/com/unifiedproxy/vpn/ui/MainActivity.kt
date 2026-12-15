@@ -6,10 +6,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.lifecycle.viewmodel.CompositionLocalProvider
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.unifiedproxy.vpn.data.SettingsViewModel
-import com.unifiedproxy.vpn.di.hiltViewModel
-import com.unifiedproxy.vpn.ui.theme.Theme.UnifiedProxyVpn
+import com.unifiedproxy.vpn.R
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -26,7 +26,7 @@ class MainActivity : ComponentActivity() {
         setTheme(R.style.Theme_UnifiedProxyVpn)
         
         setContent {
-            UnifiedProxyVpnTheme {
+            MaterialTheme {
                 Surface(
                     modifier = androidx.compose.ui.Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
