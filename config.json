@@ -1,0 +1,32 @@
+{
+  "opencode": {
+    "upstream_url": "https://api.opencode.com",
+    "api_key": ""
+  },
+  "mistral": {
+    "api_key": "",
+    "base_url": "https://api.mistral.ai"
+  },
+  "cline": {
+    "upstream_url": "https://api.cline.ai",
+    "api_key": ""
+  },
+  "venice": {
+    "api_key": "",
+    "base_url": "https://api.venice.ai"
+  },
+  "nvidia": {
+    "lib_path": "libnvidia_pg.so"
+  },
+  "copilot": {
+    "upstream_url": "https://api.githubcopilot.com",
+    "api_key": ""
+  },
+  "pplx": {
+    "api_key": "",
+    "base_url": "https://api.perplexity.ai"
+  },
+  "edgeone": {
+    "upstream_url": "https://api.edgeone.ai"
+  }
+}
