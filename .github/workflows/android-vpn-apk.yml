@@ -2,12 +2,12 @@ name: Build UnifiedProxy VPN Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [master, main]
     paths:
       - 'android-vpn/**'
       - '.github/workflows/android-vpn-apk.yml'
   pull_request:
-    branches: [main]
+    branches: [master, main]
     paths:
       - 'android-vpn/**'
   workflow_dispatch:
