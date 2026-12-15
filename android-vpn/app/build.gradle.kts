@@ -25,15 +25,6 @@ android {
             abiFilters.add("arm64-v8a")
             abiFilters.add("x86_64")
         }
-        
-        externalNativeBuild {
-            cmake {
-                cppFlags.add("-std=c++17")
-                cppFlags.add("-frtti")
-                cppFlags.add("-fexceptions")
-                arguments.add("-DANDROID_STL=c++_shared")
-            }
-        }
     }
 
     buildTypes {
@@ -70,13 +61,6 @@ android {
         resources.excludes.add("META-INF/*")
         jniLibs {
             useLegacyPackaging = true
-        }
-    }
-
-    externalNativeBuild {
-        cmake {
-            path = "src/main/cpp/CMakeLists.txt"
-            version = "3.22.1"
         }
     }
 }
