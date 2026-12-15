@@ -3,14 +3,13 @@ package com.unifiedproxy.vpn.data
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.unifiedproxy.vpn.UnifiedNativeBridge
 import com.unifiedproxy.vpn.vpn.ProxyConfig
 import kotlinx.coroutines.launch
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.Serializer
-import kotlinx.serialization.modules.SerializersModule
 
 class SettingsViewModel(application: Application, private val repository: SettingsRepository) : AndroidViewModel(application) {
     
@@ -67,33 +66,11 @@ class SettingsViewModel(application: Application, private val repository: Settin
         }
     }
     
-    class Factory(private val repository: SettingsRepository) : androidx.lifecycle.ViewModelProvider.Factory {
+    class Factory(private val repository: SettingsRepository) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
             return SettingsViewModel(
-                application = androidx.lifecycle.viewmodel.ViewModelProvider.AndroidViewModelFactory.getInstance(
-                    androidx.lifecycle.viewmodel.ViewModelProvider.AndroidViewModelFactory.getInstance(
-                        androidx.lifecycle.viewmodel.ViewModelProvider.AndroidViewModelFactory.getInstance(
-                            androidx.lifecycle.viewmodel.ViewModelProvider.AndroidViewModelFactory.getInstance(
-                                androidx.lifecycle.viewmodel.ViewModelProvider.AndroidViewModelFactory.getInstance(
-                                    androidx.lifecycle.viewmodel.ViewModelProvider.AndroidViewModelFactory.getInstance(
-                                        androidx.lifecycle.viewmodel.ViewModelProvider.AndroidViewModelFactory.getInstance(
-                                            androidx.lifecycle.viewmodel.ViewModelProvider.AndroidViewModelFactory.getInstance(
-                                                androidx.lifecycle.viewmodel.ViewModelProvider.AndroidViewModelFactory.getInstance(
-                                                    androidx.lifecycle.viewmodel.ViewModelProvider.AndroidViewModelFactory.getInstance(
-                                                        androidx.lifecycle.viewmodel.ViewModelProvider.AndroidViewModelFactory.getInstance(
-                                                            null
-                                                        )
-                                                    )
-                                                )
-                                            )
-                                        )
-                                    )
-                                )
-                            )
-                        )
-                    )
-                ).application,
+                    application = ViewModelProvider.AndroidViewModelFactory.getInstance(null).application,
                 repository = repository
             ) as T
         }

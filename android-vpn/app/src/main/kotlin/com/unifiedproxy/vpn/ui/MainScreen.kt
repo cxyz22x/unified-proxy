@@ -17,6 +17,16 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
@@ -30,7 +40,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.unifiedproxy.vpn.R
@@ -110,7 +119,7 @@ fun TabRow(selectedTab: Int, onTabClick: (Int) -> Unit) {
 @Composable
 fun TabItem(text: String, index: Int, selectedTab: Int, onTabClick: (Int) -> Unit) {
     val isSelected = selectedTab == index
-    Text(
+    androidx.compose.material3.Text(
         text = text,
         color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
@@ -364,18 +373,11 @@ fun SettingsTab(
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
                 ) {
                     Text("Route Mode", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    androidx.compose.material3.DropdownMenu(
-                        expanded = true, // Simplified
-                        onDismissRequest = {},
-                        properties = androidx.compose.material3.DropdownMenuDefaults.MenuProperties()
-                    ) {
-                        listOf("system", "tun", "proxy").forEach { mode ->
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(mode) },
-                                onClick = { onRouteModeChange(mode) }
-                            )
-                        }
-                    }
+                    androidx.compose.material3.Text(
+                        text = routeMode,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 16.sp
+                    )
                 }
             }
         }
