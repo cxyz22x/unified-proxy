@@ -5,7 +5,6 @@ plugins {
     id("kotlin-kapt")
     id("com.google.dagger.hilt.android")
     id("org.jetbrains.kotlin.plugin.serialization")
-    id("org.jetbrains.kotlin.plugin.compose") version "1.5.12"
 }
 
 android {
@@ -53,6 +52,10 @@ android {
         compose = true
         viewBinding = true
         dataBinding = false
+    }
+
+    composeOptions {
+        kotlinCompilerExtensionVersion = "1.5.12"
     }
 
 
