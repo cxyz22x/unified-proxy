@@ -10,6 +10,7 @@ import com.unifiedproxy.vpn.ProxyConfig
 import kotlinx.coroutines.launch
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.ListSerializer
 
 class SettingsViewModel(application: Application, private val repository: SettingsRepository) : AndroidViewModel(application) {
     
@@ -112,11 +113,11 @@ class SettingsRepository(private val context: android.content.Context) {
     
     fun getSelectedProxy(): ProxyConfig? {
         val jsonStr = prefs.getString(KEY_SELECTED_PROXY, null)
-        return jsonStr?.let { json.decodeFromString<ProxyConfig>(it) }
+        return jsonStr?.let { json.decodeFromString(ProxyConfig.serializer(), it) }
     }
     
     fun saveSelectedProxy(proxy: ProxyConfig) {
-        val jsonStr = json.encodeToString(proxy)
+        val jsonStr = json.encodeToString(ProxyConfig.serializer(), proxy)
         prefs.edit().putString(KEY_SELECTED_PROXY, jsonStr).apply()
     }
     
@@ -126,7 +127,7 @@ class SettingsRepository(private val context: android.content.Context) {
     }
     
     fun saveProxies(proxies: List<ProxyConfig>) {
-        val jsonStr = json.encodeToString(proxies)
+        val jsonStr = json.encodeToString(ListSerializer(ProxyConfig.serializer()), proxies)
         prefs.edit().putString(KEY_PROXY_LIST, jsonStr).apply()
     }
     

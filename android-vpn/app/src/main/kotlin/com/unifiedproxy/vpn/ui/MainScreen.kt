@@ -35,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.Alignment as LayoutAlignment
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -129,7 +128,7 @@ fun TabItem(text: String, index: Int, selectedTab: Int, onTabClick: (Int) -> Uni
         modifier = Modifier
             .fillMaxWidth()
             .padding(16.dp)
-            .wrapContentSize(Alignment.CenterHorizontally)
+            .wrapContentSize(Alignment.Center)
     )
 }
 
@@ -306,7 +305,7 @@ fun ProxyItem(
         androidx.compose.foundation.layout.Row(
             modifier = Modifier.padding(16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = LayoutAlignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically
         ) {
             androidx.compose.foundation.layout.Column {
                 Text(
@@ -361,7 +360,7 @@ fun SettingsTab(
                 androidx.compose.foundation.layout.Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = LayoutAlignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Auto-connect on boot")
                     androidx.compose.material3.Switch(
