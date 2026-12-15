@@ -23,6 +23,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
@@ -49,6 +50,8 @@ import com.unifiedproxy.vpn.V2TunVpnService
 import com.unifiedproxy.vpn.VpnManager
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+
+@OptIn(ExperimentalMaterial3Api::class)
 
 @Composable
 fun MainScreen(viewModel: SettingsViewModel) {
