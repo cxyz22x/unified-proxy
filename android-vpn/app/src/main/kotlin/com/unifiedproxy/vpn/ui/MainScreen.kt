@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.spacer
@@ -36,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Alignment as LayoutAlignment
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,10 +45,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.unifiedproxy.vpn.R
-import com.unifiedproxy.vpn.data.ProxyConfig
+import com.unifiedproxy.vpn.ProxyConfig
 import com.unifiedproxy.vpn.data.SettingsViewModel
-import com.unifiedproxy.vpn.vpn.V2TunVpnService
-import com.unifiedproxy.vpn.vpn.VpnManager
+import com.unifiedproxy.vpn.V2TunVpnService
+import com.unifiedproxy.vpn.VpnManager
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
@@ -304,7 +306,7 @@ fun ProxyItem(
         androidx.compose.foundation.layout.Row(
             modifier = Modifier.padding(16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = androidx.compose.ui.layout.Alignment.CenterVertically
+                verticalAlignment = LayoutAlignment.CenterVertically
         ) {
             androidx.compose.foundation.layout.Column {
                 Text(
@@ -359,7 +361,7 @@ fun SettingsTab(
                 androidx.compose.foundation.layout.Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = androidx.compose.ui.layout.Alignment.CenterVertically
+                                    verticalAlignment = LayoutAlignment.CenterVertically
                 ) {
                     Text("Auto-connect on boot")
                     androidx.compose.material3.Switch(
