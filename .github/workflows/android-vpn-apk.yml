@@ -59,6 +59,9 @@ jobs:
             ndk;26.1.10909125
             cmake;3.22.1
           accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: true
+        env:
+          JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
       
       - name: Download unified proxy .so artifacts
         uses: actions/download-artifact@v4
