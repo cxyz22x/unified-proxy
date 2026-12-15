@@ -10,19 +10,11 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        arch: [arm64-v8a, armeabi-v7a, x86, x86_64]
+        arch: [arm64-v8a, x86_64]
         include:
           - arch: arm64-v8a
             goarch: arm64
             ndk_arch: arm64-v8a
-            cflags: ""
-          - arch: armeabi-v7a
-            goarch: arm
-            ndk_arch: armeabi-v7a
-            cflags: "-mfloat-abi=softfp -mfpu=vfpv3-d16"
-          - arch: x86
-            goarch: 386
-            ndk_arch: x86
             cflags: ""
           - arch: x86_64
             goarch: amd64
@@ -55,19 +47,26 @@ jobs:
           CGO_LDFLAGS: "-fPIC -shared -ldl"
         run: |
           go mod tidy
-          go build -v -buildmode=c-shared -o libunified_proxy_${{ matrix.arch }}.so ./cmd/android-lib
+          go build -v -buildmode=c-shared -o libunified_proxy.so ./cmd/android-lib
 
       - name: Verify library
         run: |
-          ls -la libunified_proxy_${{ matrix.arch }}.so
-          file libunified_proxy_${{ matrix.arch }}.so
-          ${{ env.NDK_ROOT }}/toolchains/llvm/prebuilt/linux-x86_64/bin/${{ matrix.ndk_arch }}-linux-android-readelf -d libunified_proxy_${{ matrix.arch }}.so | grep NEEDED
+          ls -la libunified_proxy.so
+          file libunified_proxy.so
+          ${{ env.NDK_ROOT }}/toolchains/llvm/prebuilt/linux-x86_64/bin/${{ matrix.ndk_arch }}-linux-android-readelf -d libunified_proxy.so | grep NEEDED
 
-      - name: Upload artifact
+      - name: Upload artifact for VPN app
+        uses: actions/upload-artifact@v4
+        with:
+          name: unified-proxy-android-${{ matrix.arch }}
+          path: libunified_proxy.so
+          retention-days: 30
+      
+      - name: Upload artifact for release
         uses: actions/upload-artifact@v4
         with:
           name: libunified_proxy-${{ matrix.arch }}
-          path: libunified_proxy_${{ matrix.arch }}.so
+          path: libunified_proxy.so
           retention-days: 30
 
   release:

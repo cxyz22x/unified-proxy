@@ -1,0 +1,46 @@
+<resources>
+    <!-- Monochrome Color Palette -->
+    <color name="white">#FFFFFFFF</color>
+    <color name="black">#FF000000</color>
+    
+    <!-- Grayscale -->
+    <color name="gray_50">#FFFAFAFA</color>
+    <color name="gray_100">#FFF5F5F5</color>
+    <color name="gray_200">#FFEEEEEE</color>
+    <color name="gray_300">#FFE0E0E0</color>
+    <color name="gray_400">#FFBDBDBD</color>
+    <color name="gray_500">#FF9E9E9E</color>
+    <color name="gray_600">#FF757575</color>
+    <color name="gray_700">#FF616161</color>
+    <color name="gray_800">#FF424242</color>
+    <color name="gray_900">#FF212121</color>
+    <color name="gray_950">#FF121212</color>
+    
+    <!-- Semantic Colors -->
+    <color name="red_400">#FFEF5350</color>
+    <color name="green_400">#FF66BB6A</color>
+    <color name="blue_400">#FF42A5F5</color>
+    <color name="amber_400">#FFFFCA28</color>
+    
+    <!-- Component Colors -->
+    <color name="card_background">@color/gray_900</color>
+    <color name="card_border">@color/gray_800</color>
+    <color name="divider">@color/gray_800</color>
+    <color name="text_primary">@color/white</color>
+    <color name="text_secondary">@color/gray_400</color>
+    <color name="text_disabled">@color/gray_600</color>
+    <color name="icon_primary">@color/white</color>
+    <color name="icon_secondary">@color/gray_400</color>
+    
+    <!-- State Colors -->
+    <color name="state_hover">@color/gray_800</color>
+    <color name="state_pressed">@color/gray_700</color>
+    <color name="state_focused">@color/gray_700</color>
+    <color name="state_dragged">@color/gray_700</color>
+    
+    <!-- VPN Status Colors -->
+    <color name="vpn_connected">@color/green_400</color>
+    <color name="vpn_connecting">@color/amber_400</color>
+    <color name="vpn_disconnected">@color/gray_500</color>
+    <color name="vpn_error">@color/red_400</color>
+</resources>

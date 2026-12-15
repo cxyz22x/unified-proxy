@@ -23,7 +23,7 @@ type PPLXBackend struct {
 	baseURL string
 }
 
-func New() *PPLXBackend {
+func New() backend.Backend {
 	return &PPLXBackend{
 		client:  &http.Client{Timeout: 120 * time.Second},
 		baseURL: "https://api.perplexity.ai",

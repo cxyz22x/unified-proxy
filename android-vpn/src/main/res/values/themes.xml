@@ -1,0 +1,67 @@
+<resources>
+    <!-- Monochrome Theme - Forced Dark -->
+    <style name="Theme.UnifiedProxyVpn" parent="Theme.Material3.Dark.NoActionBar">
+        <!-- Primary colors - Monochrome -->
+        <item name="colorPrimary">@color/white</item>
+        <item name="colorPrimaryVariant">@color/gray_200</item>
+        <item name="colorOnPrimary">@color/black</item>
+        
+        <!-- Secondary colors -->
+        <item name="colorSecondary">@color/gray_300</item>
+        <item name="colorSecondaryVariant">@color/gray_400</item>
+        <item name="colorOnSecondary">@color/black</item>
+        
+        <!-- Surface colors -->
+        <item name="colorSurface">@color/black</item>
+        <item name="colorSurfaceVariant">@color/gray_900</item>
+        <item name="colorOnSurface">@color/white</item>
+        <item name="colorOnSurfaceVariant">@color/gray_400</item>
+        
+        <!-- Background -->
+        <item name="colorBackground">@color/black</item>
+        <item name="colorOnBackground">@color/white</item>
+        
+        <!-- Error -->
+        <item name="colorError">@color/red_400</item>
+        <item name="colorOnError">@color/black</item>
+        
+        <!-- Outline -->
+        <item name="colorOutline">@color/gray_700</item>
+        <item name="colorOutlineVariant">@color/gray_800</item>
+        
+        <!-- Status bar -->
+        <item name="android:statusBarColor">@color/black</item>
+        <item name="android:navigationBarColor">@color/black</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        
+        <!-- Shape -->
+        <item name="shapeAppearanceCornerSmall">@style/ShapeAppearance.UnifiedProxyVpn.Small</item>
+        <item name="shapeAppearanceCornerMedium">@style/ShapeAppearance.UnifiedProxyVpn.Medium</item>
+        <item name="shapeAppearanceCornerLarge">@style/ShapeAppearance.UnifiedProxyVpn.Large</item>
+        
+        <!-- Typography -->
+        <item name="android:fontFamily">@font/roboto</item>
+    </style>
+
+    <style name="Theme.UnifiedProxyVpn.NoActionBar" parent="Theme.UnifiedProxyVpn">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+    </style>
+
+    <!-- Shape Appearances - Sharp corners (0dp) -->
+    <style name="ShapeAppearance.UnifiedProxyVpn.Small" parent="ShapeAppearance.Material3.Corner.Small">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">0dp</item>
+    </style>
+
+    <style name="ShapeAppearance.UnifiedProxyVpn.Medium" parent="ShapeAppearance.Material3.Corner.Medium">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">0dp</item>
+    </style>
+
+    <style name="ShapeAppearance.UnifiedProxyVpn.Large" parent="ShapeAppearance.Material3.Corner.Large">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">0dp</item>
+    </style>
+</resources>

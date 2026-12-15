@@ -22,7 +22,7 @@ type EdgeOneBackend struct {
 	client      *http.Client
 }
 
-func New() *EdgeOneBackend {
+func New() backend.Backend {
 	return &EdgeOneBackend{
 		client: &http.Client{Timeout: 120 * time.Second},
 	}

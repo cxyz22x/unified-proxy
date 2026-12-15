@@ -22,7 +22,7 @@ type MistralBackend struct {
 	client *http.Client
 }
 
-func New() *MistralBackend {
+func New() backend.Backend {
 	return &MistralBackend{
 		client: &http.Client{Timeout: 120 * time.Second},
 	}
@@ -72,7 +72,8 @@ func (b *MistralBackend) ChatCompletion(ctx context.Context, req *protocol.OpenA
 
 func (b *MistralBackend) ChatCompletionStream(ctx context.Context, req *protocol.OpenAIRequest, callback func(*protocol.OpenAIResponse) error) error {
 	// Similar to ChatCompletion but with streaming
-	return b.ChatCompletion(ctx, req) // Simplified
+	_, err := b.ChatCompletion(ctx, req) // Simplified
+	return err
 }
 
 func (b *MistralBackend) ListModels(ctx context.Context) ([]protocol.Model, error) {

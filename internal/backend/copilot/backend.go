@@ -23,7 +23,7 @@ type CopilotBackend struct {
 	client      *http.Client
 }
 
-func New() *CopilotBackend {
+func New() backend.Backend {
 	return &CopilotBackend{
 		client: &http.Client{Timeout: 120 * time.Second},
 	}

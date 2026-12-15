@@ -1,5 +1,23 @@
+//go:build linux
+
 package nvidia
 
+/*
+#cgo LDFLAGS: -lnvidia_pg
+#include <stdlib.h>
+
+typedef const char* (*npg_js_eval_fn)(const char* script);
+
+extern void NvidiaPG_RegisterJSBridge(npg_js_eval_fn cb);
+extern int NvidiaPG_Ping(void);
+extern int NvidiaPG_ModelCount(void);
+extern char* NvidiaPG_ListModelsJSON(void);
+extern void NvidiaPG_Free(char* ptr);
+
+// Forward declaration for Go callback
+extern char* goJSEval(char* script);
+*/
+import "C"
 import (
 	"context"
 	"encoding/json"
@@ -23,7 +41,7 @@ type NvidiaBackend struct {
 	jsBridge    func(script string) string
 }
 
-func New() *NvidiaBackend {
+func New() backend.Backend {
 	return &NvidiaBackend{}
 }
 
@@ -73,7 +91,7 @@ func (b *NvidiaBackend) ChatCompletion(ctx context.Context, req *protocol.OpenAI
 	}
 	
 	// Build prompt from messages
-	prompt := buildPrompt(req.Messages)
+	_ = buildPrompt(req.Messages)
 	
 	// Call NVIDIA inference (via CGO)
 	// result := NvidiaPG_Generate(prompt, ...) 
@@ -104,7 +122,8 @@ func (b *NvidiaBackend) ChatCompletion(ctx context.Context, req *protocol.OpenAI
 
 func (b *NvidiaBackend) ChatCompletionStream(ctx context.Context, req *protocol.OpenAIRequest, callback func(*protocol.OpenAIResponse) error) error {
 	// Streaming not yet implemented for NVIDIA backend
-	return b.ChatCompletion(ctx, req) // Simplified
+	_, err := b.ChatCompletion(ctx, req) // Simplified
+	return err
 }
 
 func (b *NvidiaBackend) ListModels(ctx context.Context) ([]protocol.Model, error) {
@@ -148,20 +167,6 @@ func (b *NvidiaBackend) parseModelsJSON(jsonStr string) []protocol.Model {
 
 // CGO declarations for libnvidia_pg.so
 // These match the C API from libnvidia_pg.h
-
-/*
-#cgo LDFLAGS: -lnvidia_pg
-#include <stdlib.h>
-
-typedef const char* (*npg_js_eval_fn)(const char* script);
-
-extern void NvidiaPG_RegisterJSBridge(npg_js_eval_fn cb);
-extern int NvidiaPG_Ping(void);
-extern int NvidiaPG_ModelCount(void);
-extern char* NvidiaPG_ListModelsJSON(void);
-extern void NvidiaPG_Free(char* ptr);
-*/
-import "C"
 
 var jsBridgeCallback func(string) string
 

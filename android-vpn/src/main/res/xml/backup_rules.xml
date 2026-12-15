@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <include domain="sharedpref" path="unified_proxy_settings.xml"/>
+    <include domain="sharedpref" path="vpn_settings.xml"/>
+    <exclude domain="sharedpref" path="vpn_settings.xml" key="selected_proxy"/>
+</full-backup-content>

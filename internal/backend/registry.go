@@ -2,9 +2,8 @@ package backend
 
 import (
 	"context"
+	"io"
 	"net/http"
-
-	"github.com/cxyz22x/unified-proxy/internal/protocol"
 )
 
 var registry = map[string]func() Backend{}
@@ -50,8 +49,34 @@ type HTTPClientWrapper struct {
 	client *http.Client
 }
 
-func (w *HTTPClientWrapper) Do(req *http.Request) (*http.Response, error) {
-	return w.client.Do(req)
+func (w *HTTPClientWrapper) Do(req *HTTPRequest) (*HTTPResponse, error) {
+	httpReq, err := http.NewRequest(req.Method, req.URL, nil)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range req.Headers {
+		httpReq.Header.Set(k, v)
+	}
+	if req.Body != nil {
+		httpReq.Body = http.NoBody
+	}
+	resp, err := w.client.Do(httpReq)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	headers := make(map[string]string)
+	for k, v := range resp.Header {
+		if len(v) > 0 {
+			headers[k] = v[0]
+		}
+	}
+	return &HTTPResponse{
+		StatusCode: resp.StatusCode,
+		Headers:    headers,
+		Body:       body,
+	}, nil
 }
 
 func NewHTTPClientWrapper(client *http.Client) HTTPClient {

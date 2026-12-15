@@ -24,7 +24,7 @@ type ClineBackend struct {
 	client         *http.Client
 }
 
-func New() *ClineBackend {
+func New() backend.Backend {
 	return &ClineBackend{
 		client: &http.Client{Timeout: 120 * time.Second},
 	}

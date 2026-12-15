@@ -1,5 +1,26 @@
+//go:build linux
+
 package jni
 
+/*
+#cgo LDFLAGS: -ldl
+#include <stdlib.h>
+#include <string.h>
+
+extern char* unified_proxy_init(char* backend, char* config_json);
+extern char* unified_proxy_chat_completion(char* request_json);
+extern char* unified_proxy_list_models(void);
+extern char* unified_proxy_health_check(void);
+extern char* unified_proxy_shutdown(void);
+extern void unified_proxy_free_string(char* ptr);
+
+// V2-TUN exports
+extern char* v2tun_setup(int mtu, char* addresses, char* dns, char* allowed, char* blocked);
+extern char* v2tun_configure_proxy(char* proxy_json);
+extern char* v2tun_get_stats(void);
+extern char* v2tun_stop(void);
+*/
+import "C"
 import (
 	"context"
 	"encoding/json"
@@ -8,6 +29,7 @@ import (
 	"unsafe"
 
 	"github.com/cxyz22x/unified-proxy/internal/backend"
+	"github.com/cxyz22x/unified-proxy/internal/backend/v2tun"
 	"github.com/cxyz22x/unified-proxy/internal/protocol"
 )
 
@@ -16,27 +38,8 @@ var (
 	backends = make(map[string]backend.Backend)
 )
 
-/*
-#cgo LDFLAGS: -ldl
-#include <stdlib.h>
-#include <string.h>
-
-typedef struct {
-	char* data;
-	int len;
-} GoString;
-
-extern char* go_init(const char* backend, const char* config_json);
-extern char* go_chat_completion(const char* request_json);
-extern char* go_list_models(void);
-extern char* go_health_check(void);
-extern char* go_shutdown(void);
-extern void go_free_string(char* ptr);
-*/
-import "C"
-
-//export go_init
-func go_init(cBackend *C.char, cConfig *C.char) *C.char {
+//export unified_proxy_init
+func unified_proxy_init(cBackend *C.char, cConfig *C.char) *C.char {
 	backendName := C.GoString(cBackend)
 	configJSON := C.GoString(cConfig)
 
@@ -70,8 +73,8 @@ func go_init(cBackend *C.char, cConfig *C.char) *C.char {
 	return C.CString(string(data))
 }
 
-//export go_chat_completion
-func go_chat_completion(cRequest *C.char) *C.char {
+//export unified_proxy_chat_completion
+func unified_proxy_chat_completion(cRequest *C.char) *C.char {
 	requestJSON := C.GoString(cRequest)
 
 	var req protocol.OpenAIRequest
@@ -102,14 +105,14 @@ func go_chat_completion(cRequest *C.char) *C.char {
 	return C.CString(string(data))
 }
 
-//export go_chat_completion_stream
-func go_chat_completion_stream(cRequest *C.char, cCallback uintptr) *C.char {
+//export unified_proxy_chat_completion_stream
+func unified_proxy_chat_completion_stream(cRequest *C.char, cCallback uintptr) *C.char {
 	// Streaming not yet implemented in JNI
 	return C.CString(`{"error": "streaming not implemented in JNI"}`)
 }
 
-//export go_list_models
-func go_list_models() *C.char {
+//export unified_proxy_list_models
+func unified_proxy_list_models() *C.char {
 	mu.Lock()
 	if len(backends) == 0 {
 		mu.Unlock()
@@ -132,8 +135,8 @@ func go_list_models() *C.char {
 	return C.CString(string(data))
 }
 
-//export go_health_check
-func go_health_check() *C.char {
+//export unified_proxy_health_check
+func unified_proxy_health_check() *C.char {
 	mu.Lock()
 	if len(backends) == 0 {
 		mu.Unlock()
@@ -154,8 +157,8 @@ func go_health_check() *C.char {
 	return C.CString(`{"healthy": true}`)
 }
 
-//export go_shutdown
-func go_shutdown() *C.char {
+//export unified_proxy_shutdown
+func unified_proxy_shutdown() *C.char {
 	mu.Lock()
 	defer mu.Unlock()
 
@@ -168,7 +171,104 @@ func go_shutdown() *C.char {
 	return C.CString(`{"success": true}`)
 }
 
-//export go_free_string
-func go_free_string(ptr *C.char) {
+//export unified_proxy_free_string
+func unified_proxy_free_string(ptr *C.char) {
 	C.free(unsafe.Pointer(ptr))
+}
+
+// ========================================================================
+// V2-TUN JNI Exports
+// ========================================================================
+
+//export v2tun_setup
+func v2tun_setup(cMtu C.int, cAddresses *C.char, cDns *C.char, cAllowed *C.char, cBlocked *C.char) *C.char {
+	mtu := int(cMtu)
+	addresses := C.GoString(cAddresses)
+	dns := C.GoString(cDns)
+	allowed := C.GoString(cAllowed)
+	blocked := C.GoString(cBlocked)
+
+	// Delegate to V2-TUN backend
+	be, ok := backend.Get("v2tun")
+	if !ok {
+		return C.CString(`{"error": "v2tun backend not registered"}`)
+	}
+
+	v2tunBe, ok := be.(*v2tun.V2TUNBackend)
+	if !ok {
+		return C.CString(`{"error": "backend is not v2tun type"}`)
+	}
+
+	ctx := context.Background()
+	result, err := v2tunBe.Setup(ctx, mtu, addresses, dns, allowed, blocked)
+	if err != nil {
+		return C.CString(fmt.Sprintf(`{"error": "%s"}`, err.Error()))
+	}
+
+	return C.CString(result)
+}
+
+//export v2tun_configure_proxy
+func v2tun_configure_proxy(cProxyJson *C.char) *C.char {
+	proxyJSON := C.GoString(cProxyJson)
+
+	be, ok := backend.Get("v2tun")
+	if !ok {
+		return C.CString(`{"error": "v2tun backend not registered"}`)
+	}
+
+	v2tunBe, ok := be.(*v2tun.V2TUNBackend)
+	if !ok {
+		return C.CString(`{"error": "backend is not v2tun type"}`)
+	}
+
+	ctx := context.Background()
+	result, err := v2tunBe.ConfigureProxy(ctx, proxyJSON)
+	if err != nil {
+		return C.CString(fmt.Sprintf(`{"error": "%s"}`, err.Error()))
+	}
+
+	return C.CString(result)
+}
+
+//export v2tun_get_stats
+func v2tun_get_stats() *C.char {
+	be, ok := backend.Get("v2tun")
+	if !ok {
+		return C.CString(`{"error": "v2tun backend not registered"}`)
+	}
+
+	v2tunBe, ok := be.(*v2tun.V2TUNBackend)
+	if !ok {
+		return C.CString(`{"error": "backend is not v2tun type"}`)
+	}
+
+	ctx := context.Background()
+	stats, err := v2tunBe.GetStats(ctx)
+	if err != nil {
+		return C.CString(fmt.Sprintf(`{"error": "%s"}`, err.Error()))
+	}
+
+	return C.CString(stats)
+}
+
+//export v2tun_stop
+func v2tun_stop() *C.char {
+	be, ok := backend.Get("v2tun")
+	if !ok {
+		return C.CString(`{"error": "v2tun backend not registered"}`)
+	}
+
+	v2tunBe, ok := be.(*v2tun.V2TUNBackend)
+	if !ok {
+		return C.CString(`{"error": "backend is not v2tun type"}`)
+	}
+
+	ctx := context.Background()
+	result, err := v2tunBe.StopVPN(ctx)
+	if err != nil {
+		return C.CString(fmt.Sprintf(`{"error": "%s"}`, err.Error()))
+	}
+
+	return C.CString(result)
 }

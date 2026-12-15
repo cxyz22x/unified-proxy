@@ -23,7 +23,7 @@ type OpencodeBackend struct {
 	client      *http.Client
 }
 
-func New() *OpencodeBackend {
+func New() backend.Backend {
 	return &OpencodeBackend{
 		client: &http.Client{Timeout: 120 * time.Second},
 	}

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="unified_proxy_settings.xml"/>
+        <exclude domain="sharedpref" path="vpn_settings.xml" key="selected_proxy"/>
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="unified_proxy_settings.xml"/>
+        <exclude domain="sharedpref" path="vpn_settings.xml" key="selected_proxy"/>
+    </device-transfer>
+</data-extraction-rules>

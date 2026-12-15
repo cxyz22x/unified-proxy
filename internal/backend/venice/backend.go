@@ -28,7 +28,7 @@ type VeniceBackend struct {
 	client         *http.Client
 }
 
-func New() *VeniceBackend {
+func New() backend.Backend {
 	return &VeniceBackend{
 		client: &http.Client{Timeout: 120 * time.Second},
 	}
@@ -70,7 +70,7 @@ func (b *VeniceBackend) Init(ctx context.Context, config map[string]any) error {
 
 func (b *VeniceBackend) ChatCompletion(ctx context.Context, req *protocol.OpenAIRequest) (*protocol.OpenAIResponse, error) {
 	// Convert OpenAI request to Venice format
-	veniceReq := convertToVenice(req)
+	veniceReq := b.convertToVenice(req)
 	body, err := json.Marshal(veniceReq)
 	if err != nil {
 		return nil, err
@@ -102,8 +102,8 @@ func (b *VeniceBackend) ChatCompletion(ctx context.Context, req *protocol.OpenAI
 }
 
 func (b *VeniceBackend) ChatCompletionStream(ctx context.Context, req *protocol.OpenAIRequest, callback func(*protocol.OpenAIResponse) error) error {
-	veniceReq := convertToVenice(req)
-	veniceReq.Stream = true
+	veniceReq := b.convertToVenice(req)
+	// Stream is already set in convertToVenice
 	body, err := json.Marshal(veniceReq)
 	if err != nil {
 		return err
@@ -203,7 +203,7 @@ type veniceModelsResponse struct {
 	Data []veniceModel `json:"data"`
 }
 
-func convertToVenice(req *protocol.OpenAIRequest) *veniceRequest {
+func (b *VeniceBackend) convertToVenice(req *protocol.OpenAIRequest) *veniceRequest {
 	messages := make([]veniceMessage, len(req.Messages))
 	for i, m := range req.Messages {
 		content := ""
@@ -229,13 +229,14 @@ func convertToVenice(req *protocol.OpenAIRequest) *veniceRequest {
 	if model == "" {
 		model = b.defaultModel
 	}
+	stream := true
 	return &veniceRequest{
 		Model:       model,
 		Messages:    messages,
 		Temperature: req.Temperature,
 		TopP:        req.TopP,
 		MaxTokens:   req.MaxTokens,
-		Stream:      req.Stream,
+		Stream:      &stream,
 	}
 }
 

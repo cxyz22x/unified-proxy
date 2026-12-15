@@ -1,0 +1,146 @@
+name: Build UnifiedProxy VPN Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android-vpn/**'
+      - '.github/workflows/android-vpn-apk.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'android-vpn/**'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version name'
+        required: false
+        default: '1.0.0'
+      release:
+        description: 'Create GitHub Release'
+        required: false
+        default: true
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  GRADLE_OPTS: "-Xmx4096m -Dorg.gradle.daemon=false"
+
+jobs:
+  build:
+    name: Build APK (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: 17
+          cache: gradle
+      
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          api-level: 34
+          ndk-version: r26d
+          build-tools-version: 34.0.0
+          cmake-version: 3.22.1
+      
+      - name: Download unified proxy .so artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: unified-proxy-android-${{ matrix.abi }}
+          path: unified-proxy-android-${{ matrix.abi }}
+      
+      - name: Copy native libraries
+        run: |
+          mkdir -p android-vpn/app/src/main/jniLibs/${{ matrix.abi }}
+          cp unified-proxy-android-${{ matrix.abi }}/libunified_proxy.so android-vpn/app/src/main/jniLibs/${{ matrix.abi }}/
+          ls -la android-vpn/app/src/main/jniLibs/${{ matrix.abi }}/
+      
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: wrapper
+      
+      - name: Grant execute permission for gradlew
+        run: chmod +x android-vpn/gradlew
+      
+      - name: Build APK
+        run: |
+          cd android-vpn
+          ./gradlew assembleRelease -Pabi=${{ matrix.abi }}
+      
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: unified-proxy-vpn-apk-${{ matrix.abi }}
+          path: android-vpn/app/build/outputs/apk/release/app-release-${{ matrix.abi }}.apk
+          retention-days: 30
+
+  release:
+    name: Create Release
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all APK artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: unified-proxy-vpn-apk-*
+          path: apks
+          merge-multiple: true
+      
+      - name: List APKs
+        run: ls -la apks/
+      
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.event.inputs.version }}
+          name: UnifiedProxy VPN v${{ github.event.inputs.version }}
+          body: |
+            ## UnifiedProxy VPN - Android VPN Client
+            
+            ### Features
+            - **Unified Proxy Framework**: Supports 10+ backends (OpenCode, Mistral, Cline, Venice, NVIDIA, Copilot, Perplexity, EdgeOne, VPN, V2-TUN)
+            - **V2-TUN Integration**: System-wide traffic routing via Android VPN Service
+            - **Auto-Scraping Proxy Lists**: 15+ well-known proxy sources with auto-testing and scoring
+            - **Monochrome Material3 UI**: Forced dark, sharp corners, system font
+            - **Minimal Permissions**: Only VPN, Internet, Foreground Service
+            - **Background Operation**: Foreground service (dataSync) for Android 14+
+            - **Auto-Connect on Boot**: Optional auto-start after reboot
+            
+            ### Supported Backends
+            - `opencode` - OpenCode HTTP proxy
+            - `mistral` - Mistral AI API
+            - `cline` - Cline proxy
+            - `venice` - Venice AI
+            - `nvidia` - NVIDIA local inference (libnvidia_pg.so)
+            - `copilot` - GitHub Copilot
+            - `pplx` - Perplexity
+            - `edgeone` - Cloudflare EdgeOne
+            - `vpn` - HTTP/SOCKS proxy scraper
+            - `v2tun` - V2-TUN Android VPN
+            
+            ### Architecture
+            - arm64-v8a (primary)
+            - x86_64 (emulator)
+          
+          files: apks/*.apk
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
