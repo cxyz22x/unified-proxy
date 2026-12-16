@@ -25,6 +25,23 @@ android {
             abiFilters.add("arm64-v8a")
             abiFilters.add("x86_64")
         }
+        
+        // CMake configuration
+        externalNativeBuild {
+            cmake {
+                cppFlags.add("-std=c++17")
+                cppFlags.add("-frtti")
+                cppFlags.add("-fexceptions")
+                arguments.add("-DANDROID_STL=c++_shared")
+            }
+        }
+    }
+    
+    externalNativeBuild {
+        cmake {
+            path "src/main/cpp/CMakeLists.txt"
+            version "3.18.1"
+        }
     }
 
     signingConfigs {

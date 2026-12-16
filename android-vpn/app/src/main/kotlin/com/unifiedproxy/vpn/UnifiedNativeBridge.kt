@@ -42,6 +42,22 @@ object UnifiedNativeBridge {
     external fun loadAsset(assetPath: String): String
     
     // ========================================================================
+    // WebView Bridge Functions (for NVIDIA hCaptcha/WAF on Android)
+    // ========================================================================
+    
+    @JvmStatic
+    external fun initWebView(context: Context): Boolean
+    
+    @JvmStatic
+    external fun evaluateScript(script: String): String
+    
+    @JvmStatic
+    external fun callFunction(name: String, args: Array<String>): String
+    
+    @JvmStatic
+    external fun closeWebView()
+    
+    // ========================================================================
     // V2-TUN Functions
     // ========================================================================
     
@@ -81,5 +97,25 @@ object UnifiedNativeBridge {
     
     fun shutdownSync(): String {
         return shutdown()
+    }
+    
+    // ========================================================================
+    // WebView Bridge Helpers
+    // ========================================================================
+    
+    fun initWebView(context: Context): Boolean {
+        return initWebView(context)
+    }
+    
+    fun evaluateScriptSync(script: String): String {
+        return evaluateScript(script)
+    }
+    
+    fun callFunctionSync(name: String, args: Array<String>): String {
+        return callFunction(name, args)
+    }
+    
+    fun closeWebViewSync() {
+        closeWebView()
     }
 }

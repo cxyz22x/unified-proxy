@@ -1,0 +1,80 @@
+# Dockerfile for building Android .so files
+# Usage: docker build -t unified-proxy-android . && docker run --rm -v ${PWD}/artifacts:/artifacts unified-proxy-android
+
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV ANDROID_NDK_VERSION=r26d
+ENV ANDROID_NDK_ROOT=/opt/android-ndk-${ANDROID_NDK_VERSION}
+ENV PATH="${ANDROID_NDK_ROOT}/toolchains/llvm/prebuilt/linux-x86_64/bin:${PATH}"
+
+# Install dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    wget \
+    unzip \
+    git \
+    ca-certificates \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Android NDK
+RUN wget -q https://dl.google.com/android/repository/android-ndk-${ANDROID_NDK_VERSION}-linux.zip -O /tmp/ndk.zip && \
+    unzip -q /tmp/ndk.zip -d /opt && \
+    rm /tmp/ndk.zip
+
+# Install Go 1.23 (matching CI)
+RUN wget -q https://go.dev/dl/go1.23.4.linux-amd64.tar.gz -O /tmp/go.tar.gz && \
+    tar -C /usr/local -xzf /tmp/go.tar.gz && \
+    rm /tmp/go.tar.gz
+ENV PATH="/usr/local/go/bin:${PATH}"
+
+WORKDIR /workspace
+
+# Copy go.mod and go.sum first for caching
+COPY go.mod go.sum ./
+RUN go mod download
+
+# Copy source
+COPY . .
+
+# Build script
+RUN cat > /build.sh << 'EOF'
+#!/bin/bash
+set -e
+
+ARCHS=("arm64-v8a" "x86_64")
+GOARCHS=("arm64" "amd64")
+NDK_ARCHS=("aarch64" "x86_64")
+
+for i in "${!ARCHS[@]}"; do
+    ARCH="${ARCHS[i]}"
+    GOARCH="${GOARCHS[i]}"
+    NDK_ARCH="${NDK_ARCHS[i]}"
+    
+    echo "Building for ${ARCH}..."
+    
+    export CGO_ENABLED=1
+    export GOOS=android
+    export GOARCH=${GOARCH}
+    export CC=${ANDROID_NDK_ROOT}/toolchains/llvm/prebuilt/linux-x86_64/bin/${NDK_ARCH}-linux-android24-clang
+    export CXX=${ANDROID_NDK_ROOT}/toolchains/llvm/prebuilt/linux-x86_64/bin/${NDK_ARCH}-linux-android24-clang++
+    export CGO_CFLAGS="-fPIC"
+    export CGO_LDFLAGS="-fPIC -shared -ldl"
+    
+    go mod tidy
+    go build -v -buildmode=c-shared -o /artifacts/libunified_proxy_${ARCH}.so ./cmd/android-lib
+    
+    echo "Verifying ${ARCH} library..."
+    ls -la /artifacts/libunified_proxy_${ARCH}.so
+    file /artifacts/libunified_proxy_${ARCH}.so
+    
+    # Check dependencies
+    READELF=$(find ${ANDROID_NDK_ROOT} -name "*readelf" -type f | head -1)
+    if [ -n "$READELF" ]; then
+        $READELF -d /artifacts/libunified_proxy_${ARCH}.so | grep NEEDED
+    fi
+done
+EOF
+chmod +x /build.sh
+
+ENTRYPOINT ["/build.sh"]

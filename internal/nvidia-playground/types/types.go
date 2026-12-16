@@ -1,0 +1,168 @@
+//go:build nvidia || android_build
+
+package types
+
+// Package types provides shared types for the NVIDIA Build Playground API.
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// --- types ---
+
+// Role constants.
+const (
+	RoleSystem    = "system"
+	RoleUser      = "user"
+	RoleAssistant = "assistant"
+	RoleContext   = "context"
+)
+
+// Message represents a single chat message.
+// When Thinking is enabled, assistant deltas/messages may include ReasoningContent.
+// Upstream may send JSON null for Content or ReasoningContent; that unmarshals to "".
+type Message struct {
+	Role             string `json:"role,omitempty"`
+	Content          string `json:"content,omitempty"`
+	ReasoningContent string `json:"reasoning_content,omitempty"`
+}
+
+// ChatRequest is the request body sent to the predict API.
+type ChatRequest struct {
+	Model       string    `json:"model"`
+	Messages    []Message `json:"messages"`
+	Temperature float64   `json:"temperature,omitempty"`
+	TopP        float64   `json:"top_p,omitempty"`
+	MaxTokens   int       `json:"max_tokens,omitempty"`
+	Seed        int       `json:"seed,omitempty"`
+	Stream      bool      `json:"stream,omitempty"`
+
+	// Extra body for NVIDIA-specific features (thinking, etc.).
+	ChatTemplateKwargs map[string]any `json:"chat_template_kwargs,omitempty"`
+	StreamOptions      *StreamOptions `json:"stream_options,omitempty"`
+}
+
+// StreamOptions controls SSE streaming metadata.
+type StreamOptions struct {
+	IncludeUsage         bool `json:"include_usage"`
+	ContinuousUsageStats bool `json:"continuous_usage_stats"`
+}
+
+// ChatResponse is the non-streaming response (also used as final assembled result).
+// Field set matches NVIDIA playground predict (OpenAI chat.completion shape).
+type ChatResponse struct {
+	ID                string   `json:"id"`
+	Object            string   `json:"object"`
+	Created           int64    `json:"created"`
+	Model             string   `json:"model"`
+	Choices           []Choice `json:"choices"`
+	Usage             *Usage   `json:"usage,omitempty"`
+	SystemFingerprint string   `json:"system_fingerprint,omitempty"`
+	ServiceTier       string   `json:"service_tier,omitempty"`
+}
+
+// Choice is a single completion choice.
+type Choice struct {
+	Index        int     `json:"index"`
+	Message      Message `json:"message"`
+	FinishReason string  `json:"finish_reason"`
+	// Logprobs is opaque; upstream currently returns null.
+	Logprobs any `json:"logprobs,omitempty"`
+}
+
+// PromptTokensDetails is nested under usage when the backend reports prompt breakdowns.
+// Observed on cache hits: {"audio_tokens":null,"cached_tokens":N}.
+type PromptTokensDetails struct {
+	CachedTokens *int `json:"cached_tokens"`
+	AudioTokens  *int `json:"audio_tokens"`
+}
+
+// Usage contains token usage stats from upstream predict responses.
+type Usage struct {
+	PromptTokens        int                  `json:"prompt_tokens"`
+	CompletionTokens    int                  `json:"completion_tokens"`
+	TotalTokens         int                  `json:"total_tokens"`
+	PromptTokensDetails *PromptTokensDetails `json:"prompt_tokens_details,omitempty"`
+}
+
+// CachedTokens returns prompt cache hit count when prompt_tokens_details.cached_tokens is set.
+func (u *Usage) CachedTokens() int {
+	if u == nil || u.PromptTokensDetails == nil || u.PromptTokensDetails.CachedTokens == nil {
+		return 0
+	}
+	return *u.PromptTokensDetails.CachedTokens
+}
+
+// Format returns a compact human-readable usage line for CLI display.
+func (u *Usage) Format() string {
+	if u == nil {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d prompt + %d completion = %d total",
+		u.PromptTokens, u.CompletionTokens, u.TotalTokens)
+	if c := u.CachedTokens(); c > 0 {
+		b.WriteString(" (cached ")
+		b.WriteString(strconv.Itoa(c))
+		b.WriteByte(')')
+	} else if u.PromptTokensDetails != nil && u.PromptTokensDetails.CachedTokens != nil {
+		b.WriteString(" (cached 0)")
+	}
+	return b.String()
+}
+
+// ChatChunk is a single SSE data chunk (streaming).
+// Object is typically "chat.completion.chunk". Final usage-only chunks may have empty Choices.
+type ChatChunk struct {
+	ID                string        `json:"id"`
+	Object            string        `json:"object"`
+	Created           int64         `json:"created"`
+	Model             string        `json:"model"`
+	Choices           []ChunkChoice `json:"choices"`
+	Usage             *Usage        `json:"usage,omitempty"`
+	SystemFingerprint string        `json:"system_fingerprint,omitempty"`
+	ServiceTier       string        `json:"service_tier,omitempty"`
+}
+
+// ChunkChoice is a delta choice for streaming.
+type ChunkChoice struct {
+	Index        int     `json:"index"`
+	Delta        Message `json:"delta"`
+	FinishReason string  `json:"finish_reason"`
+	// Logprobs is opaque; upstream currently returns null.
+	Logprobs any `json:"logprobs,omitempty"`
+}
+
+// ErrorResponse represents an API error.
+type ErrorResponse struct {
+	RequestStatus struct {
+		StatusCode        string `json:"statusCode"`
+		StatusDescription string `json:"statusDescription"`
+		RequestID         string `json:"requestId"`
+	} `json:"requestStatus"`
+}
+
+func (e *ErrorResponse) Error() string {
+	return e.RequestStatus.StatusDescription
+}
+
+// --- constants ---
+
+const (
+	// DefaultModel is the default playground model id (kimi-k3 was removed
+	// z-ai/glm-5.2 was removed from NVIDIA's anonymous catalog in 2026-08).
+	DefaultModel = "nvidia/nemotron-3.5-lightning-30b-a3b"
+
+	defaultMaxTokens = 16384
+	defaultSeed      = 42
+	defaultTemp      = 1.0
+	// top_p is omitted by default: several 2026-08 catalog models
+	// (e.g. kimi-k3_1-pro) reject it with 400 from the grpc backend.
+	defaultTopP    = 0.0
+	requestTimeout = 120 * time.Second
+)
+
+
