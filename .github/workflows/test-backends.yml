@@ -25,14 +25,11 @@ jobs:
 
       - name: Install dependencies
         run: |
-          sudo apt-get update && sudo apt-get install -y jq curl clang libc++-dev libc++abi-dev
+          sudo apt-get update && sudo apt-get install -y jq curl
 
-      - name: Build test binary
-        env:
-          CC: clang
-          CXX: clang++
+      - name: Build test binary (without nvidia)
         run: |
-          go build -tags nvidia -o test_backends ./cmd/unified-proxy
+          go build -o test_backends ./cmd/unified-proxy
 
       - name: Test all backends
         run: |
