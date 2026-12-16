@@ -1,0 +1,43 @@
+name: Test All Backends
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master, main]
+    paths:
+      - 'internal/backend/**'
+      - 'cmd/unified-proxy/**'
+
+jobs:
+  test-backends:
+    name: Test All Backends
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          cache: false
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y jq curl
+
+      - name: Build test binary
+        run: |
+          go build -tags nvidia -o test_backends ./cmd/unified-proxy
+
+      - name: Test all backends
+        run: |
+          chmod +x test_backends.sh
+          ./test_backends.sh
+        env:
+          # Add any API keys needed for testing here
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          PERPLEXITY_API_KEY: ${{ secrets.PERPLEXITY_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
