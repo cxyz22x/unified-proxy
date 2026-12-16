@@ -85,39 +85,6 @@ func (b *AndroidBackend) Name() string {
 	return "nvidia"
 }
 
-// AndroidNvidiaBackend wraps the NVIDIA backend for Android with JSExecutor integration
-type AndroidNvidiaBackend struct {
-	*NvidiaBackend
-	jsExecutor JSExecutor
-}
-
-func NewAndroid() backend.Backend {
-	b := &NvidiaBackend{
-		// Defaults matching nvidia-playgroud-go cmd/serve
-		autoCaptcha:  true,
-		poolSize:     3,
-		poolWorkers:  1,
-		poolTTL:      90 * time.Second,
-		poolIdle:     3 * time.Minute,
-		captchaWait:  30 * time.Second,
-		coalesceMs:   16,
-		maxInflight:  8,
-		inflightWait: 30 * time.Second,
-		modelRefresh: 6 * time.Hour,
-		modelCache:   "models_cache.json",
-	}
-	
-	// Initialize JSExecutor for Android
-	jsExec, err := NewWebViewExecutor()
-	if err != nil {
-		log.Printf("Android WebView JSExecutor init failed: %v", err)
-	} else {
-		b.jsExecutor = jsExec
-		log.Printf("Android WebView JSExecutor initialized")
-	}
-	
-	return b
-}
 
 // InitAndroid initializes the backend with Android-specific JSExecutor integration
 func (b *NvidiaBackend) InitAndroid(ctx context.Context, config map[string]any) error {
@@ -266,6 +233,10 @@ func (b *NvidiaBackend) InitAndroid(ctx context.Context, config map[string]any) 
 		// For now, we rely on the JSExecutor abstraction directly
 		log.Printf("WAF token extraction available via JSExecutor")
 	}
+
+	// Register Android-specific implementations
+	waftoken.SetJSExecutor(b.jsExecutor)
+	hsw.SetHSWLoader(b.jsExecutor.HSWLoader())
 
 	// Model cache persistence
 	models.SetCacheFile(b.modelCache)

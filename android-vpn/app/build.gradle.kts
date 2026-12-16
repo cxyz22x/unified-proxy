@@ -39,8 +39,8 @@ android {
     
     externalNativeBuild {
         cmake {
-            path "src/main/cpp/CMakeLists.txt"
-            version "3.18.1"
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.18.1"
         }
     }
 
@@ -91,8 +91,10 @@ android {
     }
 
 
-    packagingOptions {
-        resources.excludes.add("META-INF/*")
+    packaging {
+        resources {
+            excludes.add("META-INF/*")
+        }
         jniLibs {
             useLegacyPackaging = true
         }
