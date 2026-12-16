@@ -7,9 +7,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.await
+import kotlinx.coroutines.async
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resumeWithException
 
@@ -178,8 +176,8 @@ class WebViewBridge(private val context: Context) {
      */
     fun evaluateScript(script: String): String {
         val callbackId = nextCallbackId++
-        return CoroutineScope(Dispatchers.IO).launch {
-            suspendCancellableCoroutine<String>({ cont ->
+        return CoroutineScope(Dispatchers.IO).async {
+            suspendCancellableCoroutine<String> { cont ->
                 resultCallbacks[callbackId] = { res ->
                     if (res.startsWith("ERROR:")) {
                         cont.resumeWithException(Exception(res.substring(6)))
@@ -187,9 +185,10 @@ class WebViewBridge(private val context: Context) {
                         cont.resume(res)
                     }
                 }
-            }, { cause ->
-                resultCallbacks.remove(callbackId)
-            })
+                cont.invokeOnCancellation {
+                    resultCallbacks.remove(callbackId)
+                }
+            }
         }.also {
             // Inject callback into script
             val wrappedScript = """
@@ -219,8 +218,8 @@ class WebViewBridge(private val context: Context) {
      */
     fun callFunction(name: String, args: Array<String>): String {
         val callbackId = nextCallbackId++
-        return CoroutineScope(Dispatchers.IO).launch {
-            suspendCancellableCoroutine<String>({ cont ->
+        return CoroutineScope(Dispatchers.IO).async {
+            suspendCancellableCoroutine<String> { cont ->
                 resultCallbacks[callbackId] = { res ->
                     if (res.startsWith("ERROR:")) {
                         cont.resumeWithException(Exception(res.substring(6)))
@@ -228,9 +227,10 @@ class WebViewBridge(private val context: Context) {
                         cont.resume(res)
                     }
                 }
-            }, { cause ->
-                resultCallbacks.remove(callbackId)
-            })
+                cont.invokeOnCancellation {
+                    resultCallbacks.remove(callbackId)
+                }
+            }
         }.also {
             val argsJson = args.joinToString(", ") { "\"${it.replace("\"", "\\\"")}\"" }
             val wrappedScript = """
