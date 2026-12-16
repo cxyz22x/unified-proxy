@@ -17,7 +17,7 @@ import (
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/provider/nvidia"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/waftoken"
 	"github.com/cxyz22x/unified-proxy/internal/jsExecutor"
-	"github.com/cxyz22x/unified-proxy/internal/hsw"
+	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/hsw"
 
 	tlsclient "github.com/bogdanfinn/tls-client"
 	tlsprofiles "github.com/bogdanfinn/tls-client/profiles"
