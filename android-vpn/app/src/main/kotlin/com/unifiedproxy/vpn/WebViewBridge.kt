@@ -5,17 +5,19 @@ import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.annotation.Keep
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * WebViewBridge - Manages WebView for JavaScript execution on Android
  * Used for WAF token extraction and hCaptcha hsw.js proof-of-work solving
  */
-class WebViewBridge(context: Context) {
-    private const val TAG = "WebViewBridge"
+class WebViewBridge(private val context: Context) {
+    private val TAG = "WebViewBridge"
     private val webView: WebView
     private val resultCallbacks = mutableMapOf<Int, (String) -> Unit>()
     private var nextCallbackId = 0
@@ -31,8 +33,12 @@ class WebViewBridge(context: Context) {
             settings.mediaPlaybackRequiresUserGesture = false
             
             // Enable remote debugging for development
-            if (BuildConfig.DEBUG) {
-                WebView.setWebContentsDebuggingEnabled(true)
+                try {
+                    if (BuildConfig.DEBUG) {
+                        WebView.setWebContentsDebuggingEnabled(true)
+                    }
+                } catch (e: Exception) {
+                    // BuildConfig not available
             }
             
             webViewClient = WebViewClient()

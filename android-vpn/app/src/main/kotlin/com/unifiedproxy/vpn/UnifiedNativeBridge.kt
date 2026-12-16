@@ -103,7 +103,7 @@ object UnifiedNativeBridge {
     // WebView Bridge Helpers
     // ========================================================================
     
-    fun initWebView(context: Context): Boolean {
+        fun initWebViewBridge(context: Context): Boolean {
         return initWebView(context)
     }
     

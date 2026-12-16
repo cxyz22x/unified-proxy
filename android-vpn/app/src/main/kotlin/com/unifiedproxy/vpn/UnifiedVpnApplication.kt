@@ -17,7 +17,7 @@ class UnifiedVpnApplication : Application() {
         System.loadLibrary("webview_bridge")
         
         // Initialize WebView bridge for NVIDIA hCaptcha/WAF support
-        val success = UnifiedNativeBridge.initWebView(this)
+                val success = UnifiedNativeBridge.initWebViewBridge(this)
         Log.d(TAG, "WebView bridge initialization: $success")
     }
 }
