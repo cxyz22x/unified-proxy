@@ -11,16 +11,16 @@ import (
 )
 
 var (
-	jsExec JSExecutor
+	jsExec jsExecutor.JSExecutor
 	proxy  string
 )
 
 // SetJSExecutor sets the JSExecutor for crypto config extraction
-func SetJSExecutor(exec JSExecutor) {
+func SetJSExecutor(exec jsExecutor.JSExecutor) {
 	jsExec = exec
 }
 
-func getJSExecutor() JSExecutor {
+func getJSExecutor() jsExecutor.JSExecutor {
 	return jsExec
 }
 

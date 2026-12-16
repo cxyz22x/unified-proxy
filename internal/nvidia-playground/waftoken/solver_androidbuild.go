@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -29,12 +28,6 @@ func Mint(ctx context.Context, targetURL string) (string, error) {
 func MintProxy(ctx context.Context, targetURL, proxy string) (string, error) {
 	if jsExec == nil {
 		return "", ErrNoJSExecutor
-	}
-
-	// Parse target URL
-	target, err := url.Parse(targetURL)
-	if err != nil {
-		return "", err
 	}
 
 	// Create session
@@ -188,12 +181,6 @@ type telemetryResponse struct {
 	Token string `json:"token"`
 }
 
-func closeBody(c io.Closer) {
-	if c != nil {
-		c.Close()
-	}
-}
-
 func extractChallengeScriptURL(html string) (string, bool) {
 	// Simplified extraction
 	idx := strings.Index(html, "aws-waf-token")
@@ -256,10 +243,10 @@ func (j *cookieJar) set(domain, name, value string) {}
 func (j *cookieJar) get(domain string) string      { return "" }
 func (j *cookieJar) parseSetCookie(domain string, headers http.Header) {}
 
-// cryptoConfigFull holds the full crypto config for encryption
+// cryptoConfigFull holds the full crypto config for encryption (base64-encoded strings)
 type cryptoConfigFull struct {
-	Key        []byte
-	IV         []byte
+	Key        string
+	IV         string
 	Identifier string
 }
 
@@ -271,7 +258,15 @@ func (c *cryptoConfig) toFull() *cryptoConfigFull {
 	}
 }
 
-func encryptAES256GCM(key, iv, plaintext []byte) ([]byte, error) {
+func encryptAES256GCM(keyB64, ivB64 string, plaintext []byte) ([]byte, error) {
+	key, err := base64.StdEncoding.DecodeString(keyB64)
+	if err != nil {
+		return nil, err
+	}
+	iv, err := base64.StdEncoding.DecodeString(ivB64)
+	if err != nil {
+		return nil, err
+	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
