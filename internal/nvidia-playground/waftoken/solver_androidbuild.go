@@ -229,55 +229,9 @@ func extractHost(rawURL string) string {
 	return u.Host
 }
 
-// encodeSignals encrypts browser signals with AES-256-GCM
-func encodeSignals(signals map[string]interface{}, crypto *cryptoConfigFull) (out []interface{}, checksum string, err error) {
-	// Simplified - in production this would use the crypto config
-	// For now return empty
-	return []interface{}{}, "", nil
-}
-
-// buildSignals builds browser signals
-func buildSignals(s *session) map[string]interface{} {
-	return map[string]interface{}{
-		"navigator": map[string]interface{}{
-			"userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36",
-		},
-	}
-}
-
-func innerChallengeType(input string) string {
-	return "mp_verify"
-}
-
-func solveNetworkBandwidth(difficulty int) (string, error) {
-	return "", nil
-}
-
-func solveScryptHashcash(input, checksum string, difficulty, memory int) (string, error) {
-	return "", nil
-}
-
-func solveSHA2Hashcash(ctx context.Context, input, checksum string, difficulty int) (string, error) {
-	return "", nil
-}
-
-func hasLeadingZeroBits(hash []byte, n int) bool {
-	return false
-}
-
-func generateRandomID() string {
-	b := make([]byte, 16)
-	rand.Read(b)
-	return base64.StdEncoding.EncodeToString(b)
-}
-
-func generateCanvasHash() string {
-	return ""
-}
-
-func sha256Sum(data []byte) []byte {
-	return nil
-}
+// encodeSignals, buildSignals, innerChallengeType, solveNetworkBandwidth,
+// solveScryptHashcash, solveSHA2Hashcash, hasLeadingZeroBits, generateRandomID,
+// generateCanvasHash, sha256Sum are defined in signals_androidbuild.go
 
 func newCookieJar() *cookieJar {
 	return &cookieJar{}
