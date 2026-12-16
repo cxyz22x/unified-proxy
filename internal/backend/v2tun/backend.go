@@ -12,6 +12,10 @@ import (
 	"github.com/cxyz22x/unified-proxy/internal/protocol"
 )
 
+func init() {
+	backend.Register("v2tun", New)
+}
+
 type V2TUNBackend struct {
 	running    bool
 	config     V2TUNConfig
