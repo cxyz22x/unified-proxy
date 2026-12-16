@@ -4,7 +4,6 @@
 package waftoken
 
 import (
-	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -17,8 +16,6 @@ import (
 	mrand "math/rand"
 	"strings"
 	"time"
-
-	"golang.org/x/crypto/scrypt"
 )
 
 func buildSignals(s *session) map[string]interface{} {

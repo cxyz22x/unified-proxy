@@ -5,24 +5,18 @@ package waftoken
 
 import (
 	"context"
-	"crypto/aes"
-	"crypto/cipher"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"math/rand"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
-
-	"golang.org/x/crypto/scrypt"
 )
 
 // Mint solves AWS WAF challenge and returns a token for Android (uses JSExecutor)
@@ -141,13 +135,6 @@ func closeBody(c io.Closer) {
 }
 
 // session holds state for a WAF token request
-type cryptoConfigFull struct {
-	key        []byte
-	identifier string
-	typeNames  map[string]string
-	signalVer  string
-}
-
 type session struct {
 	targetURL   string
 	domain      string
@@ -232,12 +219,14 @@ func (s *session) solveAndPost(ctx context.Context, inputs *challengeInputs) (*t
 }
 
 type challengeInputs struct {
-	Input  string `json:"input"`
-	Hmac   string `json:"hmac"`
-	Region string `json:"region"`
-	CType  string
-	Diff   int
-	Mem    int
+	Input     string        `json:"input"`
+	Hmac      string        `json:"hmac"`
+	Region    string        `json:"region"`
+	CType     string
+	Diff      int
+	Mem       int
+	Checksum  string
+	Encrypted []interface{}
 }
 
 type telemetryResponse struct {
