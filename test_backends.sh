@@ -3,8 +3,7 @@ set -e
 
 echo "=== Testing all backends on Linux ==="
 
-# Build test binary
-go build -tags nvidia -o test_backends ./cmd/unified-proxy 2>&1 | tail -20
+# Test binary already built by CI step (without nvidia tag)
 
 # Test each backend (nvidia requires v8go which needs special CI setup)
 for backend in opencode mistral cline venice copilot pplx edgeone vpn v2tun; do
