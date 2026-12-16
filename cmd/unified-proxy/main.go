@@ -19,6 +19,7 @@ import (
 	_ "github.com/cxyz22x/unified-proxy/internal/backend/opencode"
 	_ "github.com/cxyz22x/unified-proxy/internal/backend/pplx"
 	_ "github.com/cxyz22x/unified-proxy/internal/backend/venice"
+	_ "github.com/cxyz22x/unified-proxy/internal/backend/v2tun"
 	_ "github.com/cxyz22x/unified-proxy/internal/backend/vpn"
 
 	"github.com/cxyz22x/unified-proxy/internal/backend"
@@ -28,7 +29,7 @@ import (
 var (
 	port        = flag.Int("port", 8080, "HTTP server port")
 	configFile  = flag.String("config", "config.json", "Configuration file")
-	backendName = flag.String("backend", "opencode", "Backend to use (opencode, mistral, cline, venice, nvidia, copilot, pplx, edgeone, vpn)")
+	backendName = flag.String("backend", "opencode", "Backend to use (opencode, mistral, cline, venice, nvidia, copilot, pplx, edgeone, vpn, v2tun)")
 )
 
 func main() {
