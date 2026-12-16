@@ -8,19 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"net"
 	"net/http"
-	"net/url"
-	"os"
-	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/captcha"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/captchatls"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/hcaptcha"
-	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/hcaptchapow"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/models"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/provider/nvidia"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/waftoken"
@@ -98,104 +92,6 @@ func (b *NvidiaBackend) Init(ctx context.Context, config map[string]any) error {
 	return nil
 }
 
-// parseConfig parses the configuration map
-func (b *NvidiaBackend) parseConfig(config map[string]any) {
-	if v, ok := config["auto_captcha"].(bool); ok {
-		b.autoCaptcha = v
-	}
-	if v, ok := config["pool_size"].(float64); ok {
-		b.poolSize = int(v)
-	}
-	if v, ok := config["pool_workers"].(float64); ok {
-		b.poolWorkers = int(v)
-	}
-	if v, ok := config["pool_ttl_seconds"].(float64); ok {
-		b.poolTTL = time.Duration(v) * time.Second
-	}
-	if v, ok := config["pool_idle_seconds"].(float64); ok {
-		b.poolIdle = time.Duration(v) * time.Second
-	}
-	if v, ok := config["captcha_wait_seconds"].(float64); ok {
-		b.captchaWait = time.Duration(v) * time.Second
-	}
-	if v, ok := config["coalesce_ms"].(float64); ok {
-		b.coalesceMs = int(v)
-	}
-	if v, ok := config["max_inflight"].(float64); ok {
-		b.maxInflight = int(v)
-	}
-	if v, ok := config["inflight_wait_seconds"].(float64); ok {
-		b.inflightWait = time.Duration(v) * time.Second
-	}
-	if v, ok := config["flag_captcha"].(string); ok {
-		b.flagCaptcha = v
-	}
-	if v, ok := config["model_refresh_hours"].(float64); ok {
-		b.modelRefresh = time.Duration(v) * time.Hour
-	}
-	if v, ok := config["model_cache"].(string); ok {
-		b.modelCache = v
-	}
-	if v, ok := config["catalog_cookie"].(string); ok {
-		b.catalogCookie = v
-	}
-	if v, ok := config["proxy"].(string); ok {
-		b.setupProxy(v)
-	}
-}
-
-// loadModelCache loads cached models at startup
-func (b *NvidiaBackend) loadModelCache() {
-	models.SetCacheFile(b.modelCache)
-	if m, err := models.LoadCache(); err == nil {
-		models.Replace(m)
-		log.Printf("model cache: loaded %d models from %s", len(m), b.modelCache)
-	} else if !errors.Is(err, os.ErrNotExist) {
-		log.Printf("model cache: %v (using compiled-in snapshot)", err)
-	}
-}
-
-// createCaptchaPool creates the captcha pool if auto mode
-func (b *NvidiaBackend) createCaptchaPool() {
-	if b.autoCaptcha {
-		poolCfg := captcha.PoolConfig{
-			Size:        b.poolSize,
-			Workers:     b.poolWorkers,
-			TTL:         b.poolTTL,
-			IdleTimeout: b.poolIdle,
-		}
-		b.pool = captcha.NewPool(b.ctx, b.powExtractTimed(), poolCfg)
-		log.Printf("captcha pool: solver=pow (pure Go, no browser) size=%d workers=%d ttl=%s idle=%s captcha-wait=%s",
-			b.poolSize, b.poolWorkers, b.poolTTL, b.poolIdle, b.captchaWait)
-	}
-}
-
-// createExecutor creates the NVIDIA executor
-func (b *NvidiaBackend) createExecutor() {
-	b.exec = nvidia.NewExecutor(nvidia.Options{
-		FlagCaptcha:  b.flagCaptcha,
-		Coalesce:     time.Duration(b.coalesceMs) * time.Millisecond,
-		MaxInflight:  b.maxInflight,
-		InflightWait: b.inflightWait,
-		CaptchaWait:  b.captchaWait,
-		HTTPClient:   b.client,
-		Pool:         b.pool,
-	})
-}
-
-func (b *NvidiaBackend) setupProxy(proxyURL string) {
-	proxyURL = strings.TrimSpace(proxyURL)
-	if proxyURL == "" {
-		return
-	}
-	u, err := url.Parse(proxyURL)
-	if err != nil || u.Scheme == "" || u.Host == "" {
-		log.Printf("proxy: invalid URL %q", proxyURL)
-		return
-	}
-	b.captchaProxy = u
-	log.Printf("upstream proxy=%s (PoW solver + catalog; predict API direct)", proxyURL)
-}
 
 func (b *NvidiaBackend) ChatCompletion(ctx context.Context, req *protocol.OpenAIRequest) (*protocol.OpenAIResponse, error) {
 	if b.exec == nil {
@@ -323,68 +219,4 @@ func (b *NvidiaBackend) Shutdown(ctx context.Context) error {
 
 func (b *NvidiaBackend) SetHTTPClient(client backend.HTTPClient) {
 	// Not directly applicable - we manage our own HTTP clients
-}
-
-// powExtractTimed wraps the pure-Go hCaptcha PoW extractor with timing logs
-func (b *NvidiaBackend) powExtractTimed() captcha.ExtractFunc {
-	var (
-		mu      sync.Mutex
-		count   int
-		total   time.Duration
-		lastLog time.Time
-	)
-	return func(ctx context.Context) (string, error) {
-		start := time.Now()
-		token, info, err := hcaptcha.CaptchaTokenDetail(ctx, captcha.PlaygroundSitekey, captcha.PlaygroundHost)
-		if err != nil {
-			return "", err
-		}
-		elapsed := time.Since(start)
-
-		mu.Lock()
-		count++
-		total += elapsed
-		avg := total / time.Duration(count)
-		rate := int(3600 / avg.Seconds())
-		shouldLog := count <= 2 || time.Since(lastLog) > time.Minute
-		if shouldLog {
-			lastLog = time.Now()
-		}
-		mu.Unlock()
-
-		if !shouldLog {
-			return token, nil
-		}
-		difficulty := "-"
-		if pow, perr := hcaptchapow.ParsePow(info.JWT); perr == nil {
-			difficulty = strconv.FormatFloat(pow.Difficulty, 'f', -1, 64)
-		}
-		log.Printf("captcha pool: pow decoded in %s difficulty=%s (avg %s over %d solves, ~%d tokens/h/worker)",
-			elapsed.Round(time.Millisecond), difficulty, avg.Round(time.Millisecond), count, rate)
-		return token, nil
-	}
-}
-
-// tlsClientAdapter adapts tls-client to models.TLSClient interface
-type tlsClientAdapter struct {
-	c tlsclient.HttpClient
-}
-
-func (a tlsClientAdapter) Do(req *http.Request) (*http.Response, error) {
-	return a.c.Do(req)
-}
-
-// bypassHostProxy wraps pf so that requests to the given base URL always dial directly
-func bypassHostProxy(pf func(*http.Request) (*url.URL, error), baseURL string) func(*http.Request) (*url.URL, error) {
-	u, err := url.Parse(baseURL)
-	if err != nil {
-		return pf
-	}
-	directHost := strings.ToLower(u.Hostname())
-	return func(req *http.Request) (*url.URL, error) {
-		if req != nil && req.URL != nil && strings.EqualFold(req.URL.Hostname(), directHost) {
-			return nil, nil
-		}
-		return pf(req)
-	}
 }

@@ -70,13 +70,7 @@ func (b *AndroidBackend) Init(ctx context.Context, config map[string]any) error 
 
 // Close closes the Android backend
 func (b *AndroidBackend) Close() error {
-	if b.NvidiaBackend.jsExecutor != nil {
-		b.NvidiaBackend.jsExecutor.Close()
-	}
-	if b.NvidiaBackend.cancel != nil {
-		b.NvidiaBackend.cancel()
-	}
-	return nil
+	return b.NvidiaBackend.Close()
 }
 
 // Name returns the backend name
@@ -84,67 +78,24 @@ func (b *AndroidBackend) Name() string {
 	return "nvidia"
 }
 
-
 // InitAndroid initializes the backend with Android-specific JSExecutor integration
 func (b *NvidiaBackend) InitAndroid(ctx context.Context, config map[string]any) error {
 	if b.started {
 		return nil
 	}
 
-	// Parse config (same as Init)
-	if v, ok := config["auto_captcha"].(bool); ok {
-		b.autoCaptcha = v
-	}
-	if v, ok := config["pool_size"].(float64); ok {
-		b.poolSize = int(v)
-	}
-	if v, ok := config["pool_workers"].(float64); ok {
-		b.poolWorkers = int(v)
-	}
-	if v, ok := config["pool_ttl_seconds"].(float64); ok {
-		b.poolTTL = time.Duration(v) * time.Second
-	}
-	if v, ok := config["pool_idle_seconds"].(float64); ok {
-		b.poolIdle = time.Duration(v) * time.Second
-	}
-	if v, ok := config["captcha_wait_seconds"].(float64); ok {
-		b.captchaWait = time.Duration(v) * time.Second
-	}
-	if v, ok := config["coalesce_ms"].(float64); ok {
-		b.coalesceMs = int(v)
-	}
-	if v, ok := config["max_inflight"].(float64); ok {
-		b.maxInflight = int(v)
-	}
-	if v, ok := config["inflight_wait_seconds"].(float64); ok {
-		b.inflightWait = time.Duration(v) * time.Second
-	}
-	if v, ok := config["flag_captcha"].(string); ok {
-		b.flagCaptcha = v
-	}
-	if v, ok := config["model_refresh_hours"].(float64); ok {
-		b.modelRefresh = time.Duration(v) * time.Hour
-	}
-	if v, ok := config["model_cache"].(string); ok {
-		b.modelCache = v
-	}
-	if v, ok := config["catalog_cookie"].(string); ok {
-		b.catalogCookie = v
-	}
-	if v, ok := config["proxy"].(string); ok {
-		b.setupProxy(v)
+	// Parse config using shared function
+	b.parseConfig(config)
+
+	// Initialize shared components
+	if err := b.InitShared(ctx); err != nil {
+		return err
 	}
 
-	b.ctx, b.cancel = context.WithCancel(ctx)
-	b.dialer = &net.Dialer{
-		Timeout:   30 * time.Second,
-		KeepAlive: 30 * time.Second,
-	}
-
-	// Initialize HTTP transport (shared with captcha/PoW solver, catalog scraper)
+	// Android-specific: Setup HTTP transport for captcha/PoW and catalog
 	transport := &http.Transport{
-		Proxy: http.ProxyFromEnvironment,
-		DialContext: b.dialer.DialContext,
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           b.dialer.DialContext,
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          100,
 		MaxIdleConnsPerHost:   64,
@@ -227,38 +178,14 @@ func (b *NvidiaBackend) InitAndroid(ctx context.Context, config map[string]any) 
 	waftoken.SetJSExecutor(b.jsExecutor)
 	hsw.SetHSWLoader(b.jsExecutor.HSWLoader())
 
-	// Model cache persistence
-	models.SetCacheFile(b.modelCache)
-
 	// Load cached models at startup
-	if m, err := models.LoadCache(); err == nil {
-		models.Replace(m)
-		log.Printf("model cache: loaded %d models from %s", len(m), b.modelCache)
-	}
+	b.loadModelCache()
 
-	// Create captcha pool if auto mode
-	if b.autoCaptcha {
-		poolCfg := captcha.PoolConfig{
-			Size:        b.poolSize,
-			Workers:     b.poolWorkers,
-			TTL:         b.poolTTL,
-			IdleTimeout: b.poolIdle,
-		}
-		b.pool = captcha.NewPool(b.ctx, b.powExtractTimed(), poolCfg)
-		log.Printf("captcha pool: solver=pow (pure Go, no browser) size=%d workers=%d ttl=%s idle=%s captcha-wait=%s",
-			b.poolSize, b.poolWorkers, b.poolTTL, b.poolIdle, b.captchaWait)
-	}
+	// Create captcha pool if auto mode (shared function)
+	b.createCaptchaPool()
 
-	// Create NVIDIA executor
-	b.exec = nvidia.NewExecutor(nvidia.Options{
-		FlagCaptcha:  b.flagCaptcha,
-		Coalesce:     time.Duration(b.coalesceMs) * time.Millisecond,
-		MaxInflight:  b.maxInflight,
-		InflightWait: b.inflightWait,
-		CaptchaWait:  b.captchaWait,
-		HTTPClient:   b.client,
-		Pool:         b.pool,
-	})
+	// Create NVIDIA executor (shared function)
+	b.createExecutor()
 
 	b.started = true
 	log.Printf("NVIDIA backend initialized (Android) (auto_captcha=%v pool_size=%d coalesce_ms=%d max_inflight=%d)",
