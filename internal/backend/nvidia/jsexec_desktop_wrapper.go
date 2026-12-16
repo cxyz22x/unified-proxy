@@ -1,4 +1,4 @@
-//go:build !android_build
+//go:build nvidia && !android_build
 
 package nvidia
 
@@ -9,6 +9,6 @@ import (
 )
 
 // NewWebViewExecutor is not available on non-Android platforms
-func NewWebViewExecutor() (JSExecutor, error) {
+func NewWebViewExecutor() (jsExecutor.JSExecutor, error) {
 	return nil, fmt.Errorf("WebView executor not available on this platform")
 }
