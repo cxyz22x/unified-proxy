@@ -7,10 +7,13 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.await
-import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.tasks.tasks
 
 /**
  * WebViewBridge - Manages WebView for JavaScript execution on Android
@@ -179,16 +182,16 @@ class WebViewBridge(private val context: Context) {
         val callbackId = nextCallbackId++
         return CoroutineScope(Dispatchers.IO).launch {
                 val result = suspendCancellableCoroutine<String> { cont ->
-                resultCallbacks[callbackId] = { res ->
-                    if (res.startsWith("ERROR:")) {
-                        cont.resumeWithException(Exception(res.substring(6)))
-                    } else {
-                        cont.resume(res)
+                        resultCallbacks[callbackId] = { res ->
+                            if (res.startsWith("ERROR:")) {
+                                cont.resumeWithException(Exception(res.substring(6)))
+                            } else {
+                                cont.resume(res)
+                            }
                     }
-                }
-                    cont.invokeOnCancellation {
+                    } onCancellation {
                         resultCallbacks.remove(callbackId)
-                    }
+                }
                 
                 // Inject callback into script
                 val wrappedScript = """
@@ -222,16 +225,16 @@ class WebViewBridge(private val context: Context) {
         val callbackId = nextCallbackId++
         return CoroutineScope(Dispatchers.IO).launch {
                 val result = suspendCancellableCoroutine<String> { cont ->
-                resultCallbacks[callbackId] = { res ->
-                    if (res.startsWith("ERROR:")) {
-                        cont.resumeWithException(Exception(res.substring(6)))
-                    } else {
-                        cont.resume(res)
+                        resultCallbacks[callbackId] = { res ->
+                            if (res.startsWith("ERROR:")) {
+                                cont.resumeWithException(Exception(res.substring(6)))
+                            } else {
+                                cont.resume(res)
+                            }
                     }
-                }
-                    cont.invokeOnCancellation {
+                    } onCancellation {
                         resultCallbacks.remove(callbackId)
-                    }
+                }
                 
                 val argsJson = args.joinToString(", ") { "\"${it.replace("\"", "\\\"")}\"" }
                 val wrappedScript = """
