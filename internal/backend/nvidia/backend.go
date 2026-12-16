@@ -40,35 +40,6 @@ func init() {
 	backend.Register("nvidia", New)
 }
 
-// NvidiaBackend wraps the actual NVIDIA playground executor from nvidia-playgroud-go
-type NvidiaBackend struct {
-	exec         *nvidia.Executor
-	pool         *captcha.Pool
-	httpClient   *http.Client
-	captchaProxy *url.URL
-	modelRefresh time.Duration
-	modelCache   string
-	catalogCookie string
-	autoCaptcha  bool
-	poolSize     int
-	poolWorkers  int
-	poolTTL      time.Duration
-	poolIdle     time.Duration
-	captchaWait  time.Duration
-	coalesceMs   int
-	maxInflight  int
-	inflightWait time.Duration
-	flagCaptcha  string
-
-	// JSExecutor for WAF token and hCaptcha hsw (v8go on desktop, WebView on Android)
-	jsExecutor JSExecutor
-
-	mu      sync.Mutex
-	started bool
-	ctx     context.Context
-	cancel  context.CancelFunc
-}
-
 func New() backend.Backend {
 	return &NvidiaBackend{
 		// Defaults matching nvidia-playgroud-go cmd/serve
@@ -89,14 +60,46 @@ func New() backend.Backend {
 func (b *NvidiaBackend) Name() string { return "nvidia" }
 
 func (b *NvidiaBackend) Init(ctx context.Context, config map[string]any) error {
-	b.mu.Lock()
-	defer b.mu.Unlock()
+	// Parse config first
+	b.parseConfig(config)
 
-	if b.started {
-		return nil
+	// Initialize shared components
+	if err := b.InitShared(ctx); err != nil {
+		return err
 	}
 
-	// Parse config
+	// Desktop-specific: Initialize v8go JSExecutor for WAF token extraction and hCaptcha hsw
+	var err error
+	b.jsExecutor, err = NewV8goExecutor()
+	if err != nil {
+		log.Printf("JSExecutor init failed: %v (WAF token extraction will use fallback)", err)
+	} else {
+		waftoken.SetJSExecutor(b.jsExecutor)
+		log.Printf("JSExecutor initialized for WAF token extraction")
+	}
+
+	// Desktop-specific: Setup proxy for waftoken package
+	waftoken.SetProxy(b.captchaProxy.String())
+	models.RegisterMinter(waftoken.Mint)
+	log.Printf("model catalog: auto WAF token minting enabled (proxy=%v)", b.captchaProxy != nil)
+
+	// Desktop-specific: Load cached models
+	b.loadModelCache()
+
+	// Create captcha pool if auto mode
+	b.createCaptchaPool()
+
+	// Create NVIDIA executor
+	b.createExecutor()
+
+	b.started = true
+	log.Printf("NVIDIA backend initialized (auto_captcha=%v pool_size=%d coalesce_ms=%d max_inflight=%d)",
+		b.autoCaptcha, b.poolSize, b.coalesceMs, b.maxInflight)
+	return nil
+}
+
+// parseConfig parses the configuration map
+func (b *NvidiaBackend) parseConfig(config map[string]any) {
 	if v, ok := config["auto_captcha"].(bool); ok {
 		b.autoCaptcha = v
 	}
@@ -139,111 +142,21 @@ func (b *NvidiaBackend) Init(ctx context.Context, config map[string]any) error {
 	if v, ok := config["proxy"].(string); ok {
 		b.setupProxy(v)
 	}
+}
 
-	b.ctx, b.cancel = context.WithCancel(ctx)
-
-	// Initialize JSExecutor for WAF token extraction and hCaptcha hsw (v8go on desktop, WebView on Android)
-	var err error
-	b.jsExecutor, err = NewJSExecutor()
-	if err != nil {
-		log.Printf("JSExecutor init failed: %v (WAF token extraction will use fallback)", err)
-	} else {
-		// Set the JSExecutor for waftoken package
-		waftoken.SetJSExecutor(b.jsExecutor)
-		log.Printf("JSExecutor initialized for WAF token extraction")
-	}
-
-	// Initialize HTTP transport (shared with captcha/PoW solver, catalog scraper)
-	transport := &http.Transport{
-		Proxy: http.ProxyFromEnvironment,
-		DialContext: (&net.Dialer{
-			Timeout:   30 * time.Second,
-			KeepAlive: 30 * time.Second,
-		}).DialContext,
-		ForceAttemptHTTP2:     true,
-		MaxIdleConns:          100,
-		MaxIdleConnsPerHost:   64,
-		MaxConnsPerHost:       0,
-		IdleConnTimeout:       90 * time.Second,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ExpectContinueTimeout: 1 * time.Second,
-		ResponseHeaderTimeout: 120 * time.Second,
-	}
-
-	// Setup proxy for captcha/PoW and catalog (NOT for predict API)
-	if b.captchaProxy != nil {
-		transport.Proxy = http.ProxyURL(b.captchaProxy)
-	}
-	// Predict requests to NVIDIA gateway are latency-sensitive and reachable without proxy
-	transport.Proxy = bypassHostProxy(transport.Proxy, models.PredictBase)
-
-	b.httpClient = &http.Client{Timeout: 0, Transport: transport}
-
-	// Dedicated transport for hCaptcha PoW solver (sticky connection for IP consistency)
-	baseCaptchaTransport := &http.Transport{
-		DialContext: (&net.Dialer{
-			Timeout:   30 * time.Second,
-			KeepAlive: 30 * time.Second,
-		}).DialContext,
-		ForceAttemptHTTP2:     false,
-		MaxIdleConns:          4,
-		MaxIdleConnsPerHost:   2,
-		MaxConnsPerHost:       1,
-		IdleConnTimeout:       120 * time.Second,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ExpectContinueTimeout: 1 * time.Second,
-		ResponseHeaderTimeout: 60 * time.Second,
-	}
-	if b.captchaProxy != nil {
-		baseCaptchaTransport.Proxy = http.ProxyURL(b.captchaProxy)
-	}
-
-	captchaTransport, err := captchatls.New(baseCaptchaTransport, b.captchaProxy)
-	if err != nil {
-		return fmt.Errorf("captcha transport: %w", err)
-	}
-	hcaptcha.SetHTTPClient(&http.Client{Timeout: 60 * time.Second, Transport: captchaTransport})
-	hsw.SetHTTPClient(&http.Client{Timeout: 60 * time.Second, Transport: captchaTransport})
-	models.SetHTTPClient(&http.Client{Timeout: 30 * time.Second, Transport: transport})
-
-	// tls-client for model catalog (Chrome TLS fingerprint)
-	tlsOpts := []tlsclient.HttpClientOption{
-		tlsclient.WithClientProfile(tlsprofiles.Chrome_131),
-		tlsclient.WithTimeoutSeconds(30),
-	}
-	if b.captchaProxy != nil {
-		proxyURL := b.captchaProxy.String()
-		tlsOpts = append(tlsOpts, tlsclient.WithProxyUrl(strings.Replace(proxyURL, "socks5h://", "socks5://", 1)))
-	}
-	if tc, err := tlsclient.NewHttpClient(tlsclient.NewNoopLogger(), tlsOpts...); err == nil {
-		models.SetTLSClient(tlsClientAdapter{c: tc})
-		log.Printf("model catalog: impersonating Chrome TLS/HTTP2 fingerprint (tls-client)")
-	} else {
-		log.Printf("model catalog: tls-client init failed (%v); using standard transport", err)
-	}
-
-	if b.catalogCookie != "" {
-		models.SetCatalogCookie(b.catalogCookie)
-		log.Printf("model catalog: using aws-waf-token cookie from config")
-	}
-
-	// AWS WAF challenge solving for filtered catalog
-	waftoken.SetProxy(b.captchaProxy.String())
-	models.RegisterMinter(waftoken.Mint)
-	log.Printf("model catalog: auto WAF token minting enabled (proxy=%v)", b.captchaProxy != nil)
-
-	// Model cache persistence
+// loadModelCache loads cached models at startup
+func (b *NvidiaBackend) loadModelCache() {
 	models.SetCacheFile(b.modelCache)
-
-	// Load cached models at startup
 	if m, err := models.LoadCache(); err == nil {
 		models.Replace(m)
 		log.Printf("model cache: loaded %d models from %s", len(m), b.modelCache)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		log.Printf("model cache: %v (using compiled-in snapshot)", err)
 	}
+}
 
-	// Create captcha pool if auto mode
+// createCaptchaPool creates the captcha pool if auto mode
+func (b *NvidiaBackend) createCaptchaPool() {
 	if b.autoCaptcha {
 		poolCfg := captcha.PoolConfig{
 			Size:        b.poolSize,
@@ -255,22 +168,19 @@ func (b *NvidiaBackend) Init(ctx context.Context, config map[string]any) error {
 		log.Printf("captcha pool: solver=pow (pure Go, no browser) size=%d workers=%d ttl=%s idle=%s captcha-wait=%s",
 			b.poolSize, b.poolWorkers, b.poolTTL, b.poolIdle, b.captchaWait)
 	}
+}
 
-	// Create NVIDIA executor
+// createExecutor creates the NVIDIA executor
+func (b *NvidiaBackend) createExecutor() {
 	b.exec = nvidia.NewExecutor(nvidia.Options{
 		FlagCaptcha:  b.flagCaptcha,
 		Coalesce:     time.Duration(b.coalesceMs) * time.Millisecond,
 		MaxInflight:  b.maxInflight,
 		InflightWait: b.inflightWait,
 		CaptchaWait:  b.captchaWait,
-		HTTPClient:   b.httpClient,
+		HTTPClient:   b.client,
 		Pool:         b.pool,
 	})
-
-	b.started = true
-	log.Printf("NVIDIA backend initialized (auto_captcha=%v pool_size=%d coalesce_ms=%d max_inflight=%d)",
-		b.autoCaptcha, b.poolSize, b.coalesceMs, b.maxInflight)
-	return nil
 }
 
 func (b *NvidiaBackend) setupProxy(proxyURL string) {
@@ -292,7 +202,6 @@ func (b *NvidiaBackend) ChatCompletion(ctx context.Context, req *protocol.OpenAI
 		return nil, errors.New("NVIDIA backend not initialized")
 	}
 
-	// Convert protocol.OpenAIRequest to CLIProxyAPI request format
 	body, err := json.Marshal(req)
 	if err != nil {
 		return nil, err
@@ -327,7 +236,6 @@ func (b *NvidiaBackend) ChatCompletionStream(ctx context.Context, req *protocol.
 		return errors.New("NVIDIA backend not initialized")
 	}
 
-	// Force streaming
 	if req.Stream == nil || !*req.Stream {
 		stream := true
 		req.Stream = &stream

@@ -256,7 +256,7 @@ func (s *webViewHSWSolver) SolveRequest(ctx context.Context, jwt, href string) (
 	return result, nil
 }
 
-func (s *webViewHSWSolver) Crypto(ctx context.Context, mode int, data []byte) ([]byte, error) {
+func (s *webViewHSWSolver) Crypto(ctx context.Context, rounds int, plain []byte) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -266,8 +266,8 @@ func (s *webViewHSWSolver) Crypto(ctx context.Context, mode int, data []byte) ([
 
 	// Call crypto via JNI
 	// Convert data to base64
-	b64 := base64.StdEncoding.EncodeToString(data)
-	args := []string{string(rune(mode)), b64}
+	b64 := base64.StdEncoding.EncodeToString(plain)
+	args := []string{string(rune(rounds)), b64}
 	result, err := callFunctionJNI("__hccrypto", args...)
 	if err != nil {
 		return nil, err
@@ -297,6 +297,6 @@ func (s *webViewHSWSolver) RetainedValueCount() int {
 }
 
 // NewJSExecutor creates a new WebView-based JSExecutor (Android only)
-func NewJSExecutor() (JSExecutor, error) {
+func NewJSExecutor() (jsExecutor.JSExecutor, error) {
 	return NewWebViewExecutorImpl()
 }

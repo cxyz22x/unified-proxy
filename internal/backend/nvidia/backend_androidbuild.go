@@ -7,18 +7,17 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"net/url"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/captcha"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/captchatls"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/hcaptcha"
-	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/hcaptchapow"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/models"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/provider/nvidia"
+	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/waftoken"
 	"github.com/cxyz22x/unified-proxy/internal/jsExecutor"
+	"github.com/cxyz22x/unified-proxy/internal/hsw"
 
 	tlsclient "github.com/bogdanfinn/tls-client"
 	tlsprofiles "github.com/bogdanfinn/tls-client/profiles"
@@ -88,9 +87,6 @@ func (b *AndroidBackend) Name() string {
 
 // InitAndroid initializes the backend with Android-specific JSExecutor integration
 func (b *NvidiaBackend) InitAndroid(ctx context.Context, config map[string]any) error {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-
 	if b.started {
 		return nil
 	}
@@ -140,14 +136,15 @@ func (b *NvidiaBackend) InitAndroid(ctx context.Context, config map[string]any) 
 	}
 
 	b.ctx, b.cancel = context.WithCancel(ctx)
+	b.dialer = &net.Dialer{
+		Timeout:   30 * time.Second,
+		KeepAlive: 30 * time.Second,
+	}
 
 	// Initialize HTTP transport (shared with captcha/PoW solver, catalog scraper)
 	transport := &http.Transport{
 		Proxy: http.ProxyFromEnvironment,
-		DialContext: (&net.Dialer{
-			Timeout:   30 * time.Second,
-			KeepAlive: 30 * time.Second,
-		}).DialContext,
+		DialContext: b.dialer.DialContext,
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          100,
 		MaxIdleConnsPerHost:   64,
@@ -165,7 +162,7 @@ func (b *NvidiaBackend) InitAndroid(ctx context.Context, config map[string]any) 
 	// Predict requests to NVIDIA gateway are latency-sensitive and reachable without proxy
 	transport.Proxy = bypassHostProxy(transport.Proxy, models.PredictBase)
 
-	b.httpClient = &http.Client{Timeout: 0, Transport: transport}
+	b.client = &http.Client{Timeout: 0, Transport: transport}
 
 	// Dedicated transport for hCaptcha PoW solver (sticky connection for IP consistency)
 	baseCaptchaTransport := &http.Transport{
@@ -226,15 +223,7 @@ func (b *NvidiaBackend) InitAndroid(ctx context.Context, config map[string]any) 
 		log.Printf("model catalog: using aws-waf-token cookie from config")
 	}
 
-	// For Android, we use the JSExecutor for WAF token extraction
-	// The waftoken package on Android will use the JSExecutor via SetJSExecutor
-	if b.jsExecutor != nil {
-		// Note: waftoken.SetJSExecutor would be called here if waftoken package was available
-		// For now, we rely on the JSExecutor abstraction directly
-		log.Printf("WAF token extraction available via JSExecutor")
-	}
-
-	// Register Android-specific implementations
+	// Register Android-specific implementations for waftoken and hsw
 	waftoken.SetJSExecutor(b.jsExecutor)
 	hsw.SetHSWLoader(b.jsExecutor.HSWLoader())
 
@@ -267,28 +256,12 @@ func (b *NvidiaBackend) InitAndroid(ctx context.Context, config map[string]any) 
 		MaxInflight:  b.maxInflight,
 		InflightWait: b.inflightWait,
 		CaptchaWait:  b.captchaWait,
-		HTTPClient:   b.httpClient,
+		HTTPClient:   b.client,
 		Pool:         b.pool,
 	})
 
 	b.started = true
 	log.Printf("NVIDIA backend initialized (Android) (auto_captcha=%v pool_size=%d coalesce_ms=%d max_inflight=%d)",
 		b.autoCaptcha, b.poolSize, b.coalesceMs, b.maxInflight)
-	return nil
-}
-
-// Override Init to use Android initialization
-func (b *NvidiaBackend) Init(ctx context.Context, config map[string]any) error {
-	return b.InitAndroid(ctx, config)
-}
-
-// Override Close to clean up JSExecutor
-func (b *NvidiaBackend) Close() error {
-	if b.jsExecutor != nil {
-		b.jsExecutor.Close()
-	}
-	if b.cancel != nil {
-		b.cancel()
-	}
 	return nil
 }

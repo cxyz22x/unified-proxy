@@ -19,10 +19,10 @@ type JSExecutor interface {
 
 // WAFTokenConfig contains the extracted crypto configuration
 type WAFTokenConfig struct {
-	Key        string `json:"key"`
-	IV         string `json:"iv"`
-	Algorithm  string `json:"algorithm"`
-	ScriptHash string `json:"script_hash"`
+	Key           string            `json:"key"`
+	Identifier    string            `json:"identifier"`
+	TypeNames     map[string]string `json:"typeNames"`
+	SignalVersion string            `json:"signalVersion"`
 }
 
 // HSWSolver is an interface for solving hCaptcha hsw.js proof-of-work challenges

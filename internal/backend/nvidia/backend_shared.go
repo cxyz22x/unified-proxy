@@ -1,0 +1,352 @@
+//go:build nvidia || android_build
+
+package nvidia
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/captcha"
+	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/captchatls"
+	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/hcaptcha"
+	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/hcaptchapow"
+	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/models"
+	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/provider/nvidia"
+	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/waftoken"
+	"github.com/cxyz22x/unified-proxy/internal/jsExecutor"
+
+	tlsclient "github.com/bogdanfinn/tls-client"
+	tlsprofiles "github.com/bogdanfinn/tls-client/profiles"
+)
+
+// NvidiaBackend is the shared backend implementation for both desktop and Android
+type NvidiaBackend struct {
+	// Configuration
+	autoCaptcha  bool
+	poolSize     int
+	poolWorkers  int
+	poolTTL      time.Duration
+	poolIdle     time.Duration
+	captchaWait  time.Duration
+	coalesceMs   int
+	maxInflight  int
+	inflightWait time.Duration
+	modelRefresh time.Duration
+	modelCache   string
+
+	// HTTP client and TLS
+	client      *http.Client
+	tlsConfig   *tls.Config
+	tlsClient   tlsclient.HttpClient
+	dialer      *net.Dialer
+
+	// Model registry
+	models      []models.Model
+	modelMap    map[string]models.Model
+	lastRefresh time.Time
+	modelMu     sync.RWMutex
+
+	// Captcha pool
+	captchaPool *captcha.Pool
+	poolMu      sync.Mutex
+
+	// Request coalescing
+	inflight    map[string]*inflightRequest
+	inflightMu  sync.Mutex
+	coalesceTicker *time.Ticker
+
+	// Function ID pinning
+	functionIDs map[string]string
+	fidMu       sync.RWMutex
+
+	// JSExecutor for WAF token extraction and hCaptcha PoW
+	jsExecutor jsExecutor.JSExecutor
+
+	// Lifecycle
+	started bool
+	ctx     context.Context
+	cancel  context.CancelFunc
+}
+
+// inflightRequest tracks a coalesced request
+type inflightRequest struct {
+	ctx       context.Context
+	req       *protocol.ChatCompletionRequest
+	responses chan *protocol.ChatCompletionResponse
+	err       error
+	started   time.Time
+}
+
+// tlsClientAdapter creates a tls-client HTTP client
+func tlsClientAdapter() (tlsclient.HttpClient, error) {
+	jar := tlsclient.NewCookieJar()
+	options := []tlsclient.HttpClientOption{
+		tlsclient.WithTimeoutSeconds(120),
+		tlsclient.WithClientProfile(tlsprofiles.Chrome_120),
+		tlsclient.WithCookieJar(jar),
+		tlsclient.WithInsecureSkipVerify(true),
+	}
+	return tlsclient.NewHttpClient(options...)
+}
+
+// bypassHostProxy returns a proxy function that bypasses proxy for specific hosts
+func bypassHostProxy(proxyURL string) func(*http.Request) (*url.URL, error) {
+	if proxyURL == "" {
+		return http.ProxyFromEnvironment
+	}
+	proxy, err := url.Parse(proxyURL)
+	if err != nil {
+		return http.ProxyFromEnvironment
+	}
+	return func(req *http.Request) (*url.URL, error) {
+		// Bypass proxy for local addresses
+		host := req.URL.Hostname()
+		if host == "localhost" || host == "127.0.0.1" || host == "::1" ||
+			strings.HasSuffix(host, ".local") ||
+			strings.HasPrefix(host, "10.") ||
+			strings.HasPrefix(host, "192.168.") ||
+			(strings.HasPrefix(host, "172.") && isPrivate172(host)) {
+			return nil, nil
+		}
+		return proxy, nil
+	}
+}
+
+func isPrivate172(host string) bool {
+	parts := strings.Split(host, ".")
+	if len(parts) < 2 {
+		return false
+	}
+	if parts[0] != "172" {
+		return false
+	}
+	second, err := strconv.Atoi(parts[1])
+	if err != nil {
+		return false
+	}
+	return second >= 16 && second <= 31
+}
+
+// InitShared initializes shared backend components
+func (b *NvidiaBackend) InitShared(ctx context.Context) error {
+	b.ctx, b.cancel = context.WithCancel(ctx)
+
+	// Initialize TLS client
+	client, err := tlsClientAdapter()
+	if err != nil {
+		return fmt.Errorf("create TLS client: %w", err)
+	}
+	b.tlsClient = client
+
+	// Initialize HTTP client with proxy support
+	b.client = &http.Client{
+		Transport: &http.Transport{
+			Proxy:              bypassHostProxy(""),
+			DialContext:        b.dialer.DialContext,
+			TLSClientConfig:    b.tlsConfig,
+			MaxIdleConns:       100,
+			IdleConnTimeout:    90 * time.Second,
+			DisableCompression: true,
+		},
+		Timeout: 120 * time.Second,
+	}
+
+	// Initialize captcha pool if auto-captcha is enabled
+	if b.autoCaptcha {
+		b.captchaPool = captcha.NewPool(b.poolSize, b.poolWorkers, b.poolTTL, b.poolIdle)
+		if err := b.captchaPool.Start(b.ctx); err != nil {
+			return fmt.Errorf("start captcha pool: %w", err)
+		}
+	}
+
+	// Load models
+	if err := b.loadModels(); err != nil {
+		return fmt.Errorf("load models: %w", err)
+	}
+
+	// Start coalescing ticker
+	b.coalesceTicker = time.NewTicker(time.Duration(b.coalesceMs) * time.Millisecond)
+	go b.coalesceLoop()
+
+	b.started = true
+	return nil
+}
+
+// loadModels loads the model registry from NVIDIA API or cache
+func (b *NvidiaBackend) loadModels() error {
+	b.modelMu.Lock()
+	defer b.modelMu.Unlock()
+
+	// Try to load from cache first
+	if data, err := os.ReadFile(b.modelCache); err == nil {
+		var cached struct {
+			Models      []models.Model `json:"models"`
+			FunctionIDs map[string]string `json:"function_ids"`
+			Timestamp   time.Time      `json:"timestamp"`
+		}
+		if json.Unmarshal(data, &cached) == nil && time.Since(cached.Timestamp) < b.modelRefresh {
+			b.models = cached.Models
+			b.functionIDs = cached.FunctionIDs
+			b.lastRefresh = cached.Timestamp
+			for _, m := range b.models {
+				b.modelMap[m.ID] = m
+			}
+			log.Printf("Loaded %d models from cache", len(b.models))
+			return nil
+		}
+	}
+
+	// Fetch from API
+	return b.refreshModels()
+}
+
+// refreshModels fetches models from NVIDIA API
+func (b *NvidiaBackend) refreshModels() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, "GET", "https://buildapi.ngc.nvidia.com/v3/models?namespace=qc69jvmznzxy", nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := b.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("models API returned %d", resp.StatusCode)
+	}
+
+	var apiResp struct {
+		Models []struct {
+			ID          string `json:"id"`
+			Name        string `json:"name"`
+			Description string `json:"description"`
+			FunctionID  string `json:"function_id"`
+		} `json:"models"`
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(&apiResp); err != nil {
+		return err
+	}
+
+	b.models = make([]models.Model, 0, len(apiResp.Models))
+	b.modelMap = make(map[string]models.Model)
+	b.functionIDs = make(map[string]string)
+
+	for _, m := range apiResp.Models {
+		model := models.Model{
+			ID:          m.ID,
+			Name:        m.Name,
+			Description: m.Description,
+			FunctionID:  m.FunctionID,
+		}
+		b.models = append(b.models, model)
+		b.modelMap[m.ID] = model
+		b.functionIDs[m.ID] = m.FunctionID
+	}
+
+	b.lastRefresh = time.Now()
+
+	// Save to cache
+	cacheData := struct {
+		Models      []models.Model      `json:"models"`
+		FunctionIDs map[string]string   `json:"function_ids"`
+		Timestamp   time.Time           `json:"timestamp"`
+	}{
+		Models:      b.models,
+		FunctionIDs: b.functionIDs,
+		Timestamp:   b.lastRefresh,
+	}
+	if data, err := json.Marshal(cacheData); err == nil {
+		os.WriteFile(b.modelCache, data, 0644)
+	}
+
+	log.Printf("Refreshed %d models from NVIDIA API", len(b.models))
+	return nil
+}
+
+// coalesceLoop handles request coalescing for streaming responses
+func (b *NvidiaBackend) coalesceLoop() {
+	for range b.coalesceTicker.C {
+		b.inflightMu.Lock()
+		for key, req := range b.inflight {
+			if time.Since(req.started) > b.inflightWait {
+				req.err = fmt.Errorf("inflight timeout")
+				close(req.responses)
+				delete(b.inflight, key)
+			}
+		}
+		b.inflightMu.Unlock()
+	}
+}
+
+// getFunctionID returns the function ID for a model
+func (b *NvidiaBackend) getFunctionID(modelID string) (string, bool) {
+	b.fidMu.RLock()
+	defer b.fidMu.RUnlock()
+	fid, ok := b.functionIDs[modelID]
+	return fid, ok
+}
+
+// setFunctionID sets the function ID for a model
+func (b *NvidiaBackend) setFunctionID(modelID, functionID string) {
+	b.fidMu.Lock()
+	defer b.fidMu.Unlock()
+	if b.functionIDs == nil {
+		b.functionIDs = make(map[string]string)
+	}
+	b.functionIDs[modelID] = functionID
+}
+
+// ChatCompletion implements the backend.ChatCompletion interface
+func (b *NvidiaBackend) ChatCompletion(ctx context.Context, req *protocol.ChatCompletionRequest) (*protocol.ChatCompletionResponse, error) {
+	// Implementation will be in platform-specific files
+	return nil, fmt.Errorf("ChatCompletion not implemented in shared backend")
+}
+
+// ChatCompletionStream implements streaming chat completion
+func (b *NvidiaBackend) ChatCompletionStream(ctx context.Context, req *protocol.ChatCompletionRequest) (<-chan *protocol.ChatCompletionResponse, error) {
+	return nil, fmt.Errorf("ChatCompletionStream not implemented in shared backend")
+}
+
+// Models returns the list of available models
+func (b *NvidiaBackend) Models() []models.Model {
+	b.modelMu.RLock()
+	defer b.modelMu.RUnlock()
+	result := make([]models.Model, len(b.models))
+	copy(result, b.models)
+	return result
+}
+
+// Close cleans up backend resources
+func (b *NvidiaBackend) Close() error {
+	if b.coalesceTicker != nil {
+		b.coalesceTicker.Stop()
+	}
+	if b.captchaPool != nil {
+		b.captchaPool.Close()
+	}
+	if b.cancel != nil {
+		b.cancel()
+	}
+	if b.jsExecutor != nil {
+		b.jsExecutor.Close()
+	}
+	return nil
+}

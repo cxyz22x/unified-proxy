@@ -241,41 +241,5 @@ func (j *cookieJar) set(domain, name, value string) {}
 func (j *cookieJar) get(domain string) string      { return "" }
 func (j *cookieJar) parseSetCookie(domain string, headers http.Header) {}
 
-// cryptoConfigFull holds the full crypto config for encryption (base64-encoded strings)
-type cryptoConfigFull struct {
-	Key        string
-	IV         string
-	Identifier string
-}
-
-func (c *cryptoConfig) toFull() *cryptoConfigFull {
-	return &cryptoConfigFull{
-		Key:        c.Key,
-		IV:         c.IV,
-		Identifier: c.Identifier,
-	}
-}
-
-func encryptAES256GCM(keyB64, ivB64 string, plaintext []byte) ([]byte, error) {
-	key, err := base64.StdEncoding.DecodeString(keyB64)
-	if err != nil {
-		return nil, err
-	}
-	iv, err := base64.StdEncoding.DecodeString(ivB64)
-	if err != nil {
-		return nil, err
-	}
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	aead, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, err
-	}
-	ciphertext := aead.Seal(nil, iv, plaintext, nil)
-	return ciphertext, nil
-}
-
 var _ = json.Marshal // suppress unused import
 var _ = base64.StdEncoding

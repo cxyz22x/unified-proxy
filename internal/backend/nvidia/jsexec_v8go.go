@@ -613,7 +613,7 @@ func (s *v8goHSWSolver) SolveRequest(ctx context.Context, jwt, href string) (str
 	return "", fmt.Errorf("hsw: solve rejected: %s", msg)
 }
 
-func (s *v8goHSWSolver) Crypto(ctx context.Context, mode int, data []byte) ([]byte, error) {
+func (s *v8goHSWSolver) Crypto(ctx context.Context, rounds int, plain []byte) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -632,24 +632,24 @@ func (s *v8goHSWSolver) Crypto(ctx context.Context, mode int, data []byte) ([]by
 	deadline, cancel := context.WithTimeout(ctx, DefaultSolveTimeout)
 	defer cancel()
 
-	modeVal, err := v8.NewValue(s.iso, int32(mode))
+	roundsVal, err := v8.NewValue(s.iso, int32(rounds))
 	if err != nil {
-		return nil, fmt.Errorf("hsw: crypto mode arg: %w", err)
+		return nil, fmt.Errorf("hsw: crypto rounds arg: %w", err)
 	}
-	defer modeVal.Release()
-	dataVal, err := v8.NewValue(s.iso, base64.StdEncoding.EncodeToString(data))
+	defer roundsVal.Release()
+	dataVal, err := v8.NewValue(s.iso, base64.StdEncoding.EncodeToString(plain))
 	if err != nil {
 		return nil, fmt.Errorf("hsw: crypto data arg: %w", err)
 	}
 	defer dataVal.Release()
 
-	res, err := s.fnCrypto.Call(s.global, modeVal, dataVal)
+	res, err := s.fnCrypto.Call(s.global, roundsVal, dataVal)
 	if err != nil {
-		return nil, fmt.Errorf("hsw: call crypto mode %d: %w", mode, jsErr(err))
+		return nil, fmt.Errorf("hsw: call crypto rounds %d: %w", rounds, jsErr(err))
 	}
 	defer res.Release()
 	if !res.IsPromise() {
-		return nil, fmt.Errorf("hsw: crypto mode %d did not return a promise", mode)
+		return nil, fmt.Errorf("hsw: crypto rounds %d did not return a promise", rounds)
 	}
 	p, err := res.AsPromise()
 	if err != nil {
@@ -666,7 +666,7 @@ func (s *v8goHSWSolver) Crypto(ctx context.Context, mode int, data []byte) ([]by
 		wait := spinInterval
 		for p.State() == v8.Pending {
 			if deadline.Err() != nil {
-				return nil, fmt.Errorf("hsw: crypto mode %d timed out after %s", mode, DefaultSolveTimeout)
+				return nil, fmt.Errorf("hsw: crypto rounds %d timed out after %s", rounds, DefaultSolveTimeout)
 			}
 			s.vctx.PerformMicrotaskCheckpoint()
 			if p.State() == v8.Pending {
@@ -694,7 +694,7 @@ func (s *v8goHSWSolver) Crypto(ctx context.Context, mode int, data []byte) ([]by
 				m.Release()
 			}
 		}
-		return nil, fmt.Errorf("hsw: crypto mode %d rejected: %s", mode, msg)
+		return nil, fmt.Errorf("hsw: crypto rounds %d rejected: %s", rounds, msg)
 	}
 
 	b64 := resultVal.String()

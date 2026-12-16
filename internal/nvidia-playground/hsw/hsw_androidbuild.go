@@ -70,10 +70,10 @@ func (s *Solver) SolveRequest(ctx context.Context, jwt, href string) (string, er
 	return "", errors.New("no JS solver available")
 }
 
-// Crypto runs crypto mode on the hsw bundle
-func (s *Solver) Crypto(ctx context.Context, mode int, data []byte) ([]byte, error) {
+// Crypto runs crypto rounds on the hsw bundle
+func (s *Solver) Crypto(ctx context.Context, rounds int, plain []byte) ([]byte, error) {
 	if s.jsSolver != nil {
-		return s.jsSolver.Crypto(ctx, mode, data)
+		return s.jsSolver.Crypto(ctx, rounds, plain)
 	}
 	return nil, errors.New("no JS solver available")
 }

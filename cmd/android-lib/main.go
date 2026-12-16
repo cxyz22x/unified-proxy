@@ -13,8 +13,6 @@ import (
 	_ "github.com/cxyz22x/unified-proxy/internal/backend/venice"
 	_ "github.com/cxyz22x/unified-proxy/internal/backend/vpn"
 	_ "github.com/cxyz22x/unified-proxy/internal/backend/v2tun"
-
-	_ "github.com/cxyz22x/unified-proxy/internal/jni"
 )
 
 // Enable cgo for C source files
