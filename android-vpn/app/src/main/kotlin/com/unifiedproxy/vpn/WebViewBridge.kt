@@ -5,10 +5,12 @@ import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.unifiedproxy.vpn.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.await
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
@@ -176,7 +178,7 @@ class WebViewBridge(private val context: Context) {
     fun evaluateScript(script: String): String {
         val callbackId = nextCallbackId++
         return CoroutineScope(Dispatchers.IO).launch {
-            val result = kotlin.coroutines.suspendCancellableCoroutine<String> { cont ->
+                val result = suspendCancellableCoroutine<String> { cont ->
                 resultCallbacks[callbackId] = { res ->
                     if (res.startsWith("ERROR:")) {
                         cont.resumeWithException(Exception(res.substring(6)))
@@ -216,7 +218,7 @@ class WebViewBridge(private val context: Context) {
     fun callFunction(name: String, args: Array<String>): String {
         val callbackId = nextCallbackId++
         return CoroutineScope(Dispatchers.IO).launch {
-            val result = kotlin.coroutines.suspendCancellableCoroutine<String> { cont ->
+                val result = suspendCancellableCoroutine<String> { cont ->
                 resultCallbacks[callbackId] = { res ->
                     if (res.startsWith("ERROR:")) {
                         cont.resumeWithException(Exception(res.substring(6)))
