@@ -5,7 +5,6 @@ import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import com.unifiedproxy.vpn.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -33,13 +32,14 @@ class WebViewBridge(private val context: Context) {
             settings.javaScriptCanOpenWindowsAutomatically = false
             settings.mediaPlaybackRequiresUserGesture = false
             
-            // Enable remote debugging for development
+                // Enable remote debugging for development (BuildConfig may not be available in CI)
                 try {
-                    if (BuildConfig.DEBUG) {
+                    val debugField = Class.forName("com.unifiedproxy.vpn.BuildConfig").getField("DEBUG")
+                    if (debugField.getBoolean(null)) {
                         WebView.setWebContentsDebuggingEnabled(true)
                     }
                 } catch (e: Exception) {
-                    // BuildConfig not available
+                    // BuildConfig not available or DEBUG not found - skip
             }
             
             webViewClient = WebViewClient()
@@ -186,6 +186,9 @@ class WebViewBridge(private val context: Context) {
                         cont.resume(res)
                     }
                 }
+                    cont.invokeOnCancellation {
+                        resultCallbacks.remove(callbackId)
+                    }
                 
                 // Inject callback into script
                 val wrappedScript = """
@@ -226,6 +229,9 @@ class WebViewBridge(private val context: Context) {
                         cont.resume(res)
                     }
                 }
+                    cont.invokeOnCancellation {
+                        resultCallbacks.remove(callbackId)
+                    }
                 
                 val argsJson = args.joinToString(", ") { "\"${it.replace("\"", "\\\"")}\"" }
                 val wrappedScript = """
