@@ -10,7 +10,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.await
-import kotlinx.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.tasks.tasks
@@ -181,18 +180,18 @@ class WebViewBridge(private val context: Context) {
     fun evaluateScript(script: String): String {
         val callbackId = nextCallbackId++
         return CoroutineScope(Dispatchers.IO).launch {
-                val result = suspendCancellableCoroutine<String> { cont ->
-                        resultCallbacks[callbackId] = { res ->
-                            if (res.startsWith("ERROR:")) {
-                                cont.resumeWithException(Exception(res.substring(6)))
-                            } else {
-                                cont.resume(res)
-                            }
+                suspendCancellableCoroutine<String> { cont ->
+                    resultCallbacks[callbackId] = { res ->
+                        if (res.startsWith("ERROR:")) {
+                            cont.resumeWithException(Exception(res.substring(6)))
+                        } else {
+                            cont.resume(res)
                     }
-                    } onCancellation {
-                        resultCallbacks.remove(callbackId)
                 }
-                
+                } onCancellation {
+                    resultCallbacks.remove(callbackId)
+                }
+            }.also {
                 // Inject callback into script
                 val wrappedScript = """
                     (function() {
@@ -205,16 +204,14 @@ class WebViewBridge(private val context: Context) {
                                 );
                             } else {
                                 window.__androidCallback($callbackId, result);
-                            }
+                        }
                         } catch (e) {
                             window.__androidError($callbackId, e.toString());
                         }
                     })();
                 """.trimIndent()
-                
+            
                 webView.post { webView.evaluateJavascript(wrappedScript, null) }
-            }.await()
-            result
         }.await()
     }
     
@@ -224,18 +221,18 @@ class WebViewBridge(private val context: Context) {
     fun callFunction(name: String, args: Array<String>): String {
         val callbackId = nextCallbackId++
         return CoroutineScope(Dispatchers.IO).launch {
-                val result = suspendCancellableCoroutine<String> { cont ->
-                        resultCallbacks[callbackId] = { res ->
-                            if (res.startsWith("ERROR:")) {
-                                cont.resumeWithException(Exception(res.substring(6)))
-                            } else {
-                                cont.resume(res)
-                            }
+                suspendCancellableCoroutine<String> { cont ->
+                    resultCallbacks[callbackId] = { res ->
+                        if (res.startsWith("ERROR:")) {
+                            cont.resumeWithException(Exception(res.substring(6)))
+                        } else {
+                            cont.resume(res)
                     }
-                    } onCancellation {
-                        resultCallbacks.remove(callbackId)
                 }
-                
+                } onCancellation {
+                    resultCallbacks.remove(callbackId)
+                }
+            }.also {
                 val argsJson = args.joinToString(", ") { "\"${it.replace("\"", "\\\"")}\"" }
                 val wrappedScript = """
                     (function() {
@@ -248,21 +245,19 @@ class WebViewBridge(private val context: Context) {
                                         function(v) { window.__androidCallback($callbackId, v); },
                                         function(e) { window.__androidError($callbackId, e.toString()); }
                                     );
-                                } else {
+                            } else {
                                     window.__androidCallback($callbackId, result);
-                                }
+                            }
                             } else {
                                 window.__androidError($callbackId, "Function not found: $name");
-                            }
+                        }
                         } catch (e) {
                             window.__androidError($callbackId, e.toString());
                         }
                     })();
                 """.trimIndent()
-                
+            
                 webView.post { webView.evaluateJavascript(wrappedScript, null) }
-            }.await()
-            result
         }.await()
     }
     
