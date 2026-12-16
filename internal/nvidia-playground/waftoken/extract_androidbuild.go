@@ -5,6 +5,7 @@ package waftoken
 
 import (
 	"context"
+	"errors"
 
 	"github.com/cxyz22x/unified-proxy/internal/jsExecutor"
 )

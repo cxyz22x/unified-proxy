@@ -47,8 +47,13 @@ func MintProxy(ctx context.Context, targetURL, proxy string) (string, error) {
 	}
 	defer closeBody(resp.Body)
 
+		bodyBytes, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return "", err
+		}
+
 	// Extract challenge script URL from response
-	challengeScriptURL, ok := extractChallengeScriptURL(string(resp.Body))
+		challengeScriptURL, ok := extractChallengeScriptURL(string(bodyBytes))
 	if !ok {
 		return "", errors.New("challenge script URL not found in response")
 	}
@@ -60,7 +65,11 @@ func MintProxy(ctx context.Context, targetURL, proxy string) (string, error) {
 	}
 	defer closeBody(challengeResp.Body)
 
-	challengeScript := string(challengeResp.Body)
+		challengeBytes, err := io.ReadAll(challengeResp.Body)
+		if err != nil {
+			return "", err
+		}
+		challengeScript := string(challengeBytes)
 
 	// 3. Extract crypto config using JSExecutor
 	cfg, err := extractCryptoConfig(ctx, challengeScript)
@@ -116,16 +125,20 @@ func (s *session) doRequest(ctx context.Context, rawURL, method string, headers 
 	if err != nil {
 		return nil, err
 	}
-	defer closeBody(resp.Body)
-	respBody, _ := io.ReadAll(resp.Body)
-	return &httpResponse{StatusCode: resp.StatusCode, Body: respBody, Header: resp.Header}, nil
+		return &httpResponse{StatusCode: resp.StatusCode, Body: resp.Body, Header: resp.Header}, nil
 }
 
 // httpResponse is a simplified response
 type httpResponse struct {
 	StatusCode int
-	Body       []byte
+	Body       io.ReadCloser
 	Header     http.Header
+}
+
+func closeBody(c io.Closer) {
+	if c != nil {
+		c.Close()
+	}
 }
 
 // session holds state for a WAF token request
