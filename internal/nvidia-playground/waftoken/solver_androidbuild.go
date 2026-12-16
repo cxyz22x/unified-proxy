@@ -15,8 +15,6 @@ import (
 	"net/url"
 	"strings"
 	"time"
-
-	"github.com/cxyz22x/unified-proxy/internal/jsExecutor"
 )
 
 // Mint solves AWS WAF challenge and returns a token for Android (uses JSExecutor)

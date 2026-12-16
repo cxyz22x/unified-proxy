@@ -44,12 +44,15 @@ func extractCryptoConfig(ctx context.Context, challengeScript string) (*cryptoCo
 		return nil, err
 	}
 
+	// Map JSExecutor.WAFTokenConfig to our internal cryptoConfig
+	// Note: WAFTokenConfig has Key, IV, Algorithm, ScriptHash
+	// We use Algorithm as Identifier and ScriptHash as SignalVersion/ChallengeType
 	return &cryptoConfig{
 		Key:           cfg.Key,
 		IV:            cfg.IV,
-		Identifier:    cfg.Identifier,
-		ChallengeType: cfg.ChallengeType,
-		SignalVersion: cfg.SignalVersion,
+		Identifier:    cfg.Algorithm,
+		ChallengeType: cfg.ScriptHash,
+		SignalVersion: cfg.ScriptHash,
 	}, nil
 }
 
