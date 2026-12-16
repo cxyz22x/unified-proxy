@@ -1,5 +1,3 @@
-//go:build nvidia || android_build
-
 package jsExecutor
 
 import (
