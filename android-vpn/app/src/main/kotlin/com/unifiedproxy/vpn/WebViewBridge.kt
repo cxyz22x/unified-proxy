@@ -5,10 +5,9 @@ import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resumeWithException
 
 /**
  * WebViewBridge - Manages WebView for JavaScript execution on Android
@@ -175,20 +174,16 @@ class WebViewBridge(private val context: Context) {
      */
     fun evaluateScript(script: String): String {
         val callbackId = nextCallbackId++
-        val result = runBlocking(Dispatchers.IO) {
-            suspendCancellableCoroutine<String> { cont ->
-                resultCallbacks[callbackId] = { res ->
-                    if (res.startsWith("ERROR:")) {
-                        cont.resumeWithException(Exception(res.substring(6)))
-                    } else {
-                        cont.resume(res)
-                    }
-                }
-                cont.invokeOnCancellation {
-                    resultCallbacks.remove(callbackId)
-                }
+        val deferred = CompletableDeferred<String>()
+        resultCallbacks[callbackId] = { res ->
+            if (res.startsWith("ERROR:")) {
+                deferred.completeExceptionally(Exception(res.substring(6)))
+            } else {
+                deferred.complete(res)
             }
+            resultCallbacks.remove(callbackId)
         }
+        
         // Inject callback into script
         val wrappedScript = """
             (function() {
@@ -209,7 +204,7 @@ class WebViewBridge(private val context: Context) {
         """.trimIndent()
     
         webView.post { webView.evaluateJavascript(wrappedScript, null) }
-        return result
+        return runBlocking(Dispatchers.IO) { deferred.await() }
     }
     
     /**
@@ -217,20 +212,16 @@ class WebViewBridge(private val context: Context) {
      */
     fun callFunction(name: String, args: Array<String>): String {
         val callbackId = nextCallbackId++
-        val result = runBlocking(Dispatchers.IO) {
-            suspendCancellableCoroutine<String> { cont ->
-                resultCallbacks[callbackId] = { res ->
-                    if (res.startsWith("ERROR:")) {
-                        cont.resumeWithException(Exception(res.substring(6)))
-                    } else {
-                        cont.resume(res)
-                    }
-                }
-                cont.invokeOnCancellation {
-                    resultCallbacks.remove(callbackId)
-                }
+        val deferred = CompletableDeferred<String>()
+        resultCallbacks[callbackId] = { res ->
+            if (res.startsWith("ERROR:")) {
+                deferred.completeExceptionally(Exception(res.substring(6)))
+            } else {
+                deferred.complete(res)
             }
+            resultCallbacks.remove(callbackId)
         }
+        
         val argsJson = args.joinToString(", ") { "\"${it.replace("\"", "\\\"")}\"" }
         val wrappedScript = """
             (function() {
@@ -256,7 +247,7 @@ class WebViewBridge(private val context: Context) {
         """.trimIndent()
     
         webView.post { webView.evaluateJavascript(wrappedScript, null) }
-        return result
+        return runBlocking(Dispatchers.IO) { deferred.await() }
     }
     
     /**
