@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.unifiedproxy.vpn.UnifiedNativeBridge
 import com.unifiedproxy.vpn.ProxyConfig
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,7 +15,8 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializer
 
-class SettingsViewModel(application: Application, private val repository: SettingsRepository) : AndroidViewModel(application) {
+@HiltViewModel
+class SettingsViewModel @Inject constructor(application: Application, private val repository: SettingsRepository) : AndroidViewModel(application) {
     
     // Backend selection
     private val _selectedBackend = MutableStateFlow("vpn")
