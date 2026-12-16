@@ -3,9 +3,16 @@
 
 package nvidia
 
-// #cgo LDFLAGS: -llog -landroid -lwebview_bridge
+// #cgo LDFLAGS: -llog -landroid
 // #include <jni.h>
 // #include <android/log.h>
+// #include <stdlib.h>
+//
+// // Forward declarations for C functions defined in cmd/android-lib/jni_bridge.c
+// int initWebViewJNI();
+// char* evaluateScriptJNI(const char* script);
+// char* callFunctionJNI(const char* name, const char** args, int argc);
+// void closeWebViewJNI();
 import "C"
 import (
 	"context"
