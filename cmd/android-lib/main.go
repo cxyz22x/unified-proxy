@@ -17,4 +17,7 @@ import (
 	_ "github.com/cxyz22x/unified-proxy/internal/jni"
 )
 
+// Enable cgo for C source files
+import "C"
+
 func main() {}
