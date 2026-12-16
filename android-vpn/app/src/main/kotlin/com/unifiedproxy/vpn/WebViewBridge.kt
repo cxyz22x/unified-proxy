@@ -175,7 +175,7 @@ class WebViewBridge(private val context: Context) {
      */
     fun evaluateScript(script: String): String {
         val callbackId = nextCallbackId++
-        return runBlocking(Dispatchers.IO) {
+        val result = runBlocking(Dispatchers.IO) {
             suspendCancellableCoroutine<String> { cont ->
                 resultCallbacks[callbackId] = { res ->
                     if (res.startsWith("ERROR:")) {
@@ -188,28 +188,28 @@ class WebViewBridge(private val context: Context) {
                     resultCallbacks.remove(callbackId)
                 }
             }
-        }.also {
-            // Inject callback into script
-            val wrappedScript = """
-                (function() {
-                    try {
-                        var result = $script;
-                        if (result instanceof Promise) {
-                            result.then(
-                                function(v) { window.__androidCallback($callbackId, v); },
-                                function(e) { window.__androidError($callbackId, e.toString()); }
-                            );
-                        } else {
-                            window.__androidCallback($callbackId, result);
-                    }
-                    } catch (e) {
-                        window.__androidError($callbackId, e.toString());
-                    }
-                })();
-            """.trimIndent()
-        
-            webView.post { webView.evaluateJavascript(wrappedScript, null) }
         }
+        // Inject callback into script
+        val wrappedScript = """
+            (function() {
+                try {
+                    var result = $script;
+                    if (result instanceof Promise) {
+                        result.then(
+                            function(v) { window.__androidCallback($callbackId, v); },
+                            function(e) { window.__androidError($callbackId, e.toString()); }
+                        );
+                    } else {
+                        window.__androidCallback($callbackId, result);
+                }
+                } catch (e) {
+                    window.__androidError($callbackId, e.toString());
+                }
+            })();
+        """.trimIndent()
+    
+        webView.post { webView.evaluateJavascript(wrappedScript, null) }
+        return result
     }
     
     /**
@@ -217,7 +217,7 @@ class WebViewBridge(private val context: Context) {
      */
     fun callFunction(name: String, args: Array<String>): String {
         val callbackId = nextCallbackId++
-        return runBlocking(Dispatchers.IO) {
+        val result = runBlocking(Dispatchers.IO) {
             suspendCancellableCoroutine<String> { cont ->
                 resultCallbacks[callbackId] = { res ->
                     if (res.startsWith("ERROR:")) {
@@ -230,33 +230,33 @@ class WebViewBridge(private val context: Context) {
                     resultCallbacks.remove(callbackId)
                 }
             }
-        }.also {
-            val argsJson = args.joinToString(", ") { "\"${it.replace("\"", "\\\"")}\"" }
-            val wrappedScript = """
-                (function() {
-                    try {
-                        var fn = $name;
-                        if (typeof fn === 'function') {
-                            var result = fn($argsJson);
-                            if (result instanceof Promise) {
-                                result.then(
-                                    function(v) { window.__androidCallback($callbackId, v); },
-                                    function(e) { window.__androidError($callbackId, e.toString()); }
-                                );
-                        } else {
-                                window.__androidCallback($callbackId, result);
-                        }
-                        } else {
-                            window.__androidError($callbackId, "Function not found: $name");
-                    }
-                    } catch (e) {
-                        window.__androidError($callbackId, e.toString());
-                    }
-                })();
-            """.trimIndent()
-        
-            webView.post { webView.evaluateJavascript(wrappedScript, null) }
         }
+        val argsJson = args.joinToString(", ") { "\"${it.replace("\"", "\\\"")}\"" }
+        val wrappedScript = """
+            (function() {
+                try {
+                    var fn = $name;
+                    if (typeof fn === 'function') {
+                        var result = fn($argsJson);
+                        if (result instanceof Promise) {
+                            result.then(
+                                function(v) { window.__androidCallback($callbackId, v); },
+                                function(e) { window.__androidError($callbackId, e.toString()); }
+                            );
+                    } else {
+                            window.__androidCallback($callbackId, result);
+                    }
+                    } else {
+                        window.__androidError($callbackId, "Function not found: $name");
+                }
+                } catch (e) {
+                    window.__androidError($callbackId, e.toString());
+                }
+            })();
+        """.trimIndent()
+    
+        webView.post { webView.evaluateJavascript(wrappedScript, null) }
+        return result
     }
     
     /**
