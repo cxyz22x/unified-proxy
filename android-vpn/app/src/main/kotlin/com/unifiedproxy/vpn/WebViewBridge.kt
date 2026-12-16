@@ -176,7 +176,7 @@ class WebViewBridge(private val context: Context) {
     fun evaluateScript(script: String): String {
         val callbackId = nextCallbackId++
         return runBlocking(Dispatchers.IO) {
-            suspendCancellableCoroutine<String>({ cont ->
+            suspendCancellableCoroutine<String> { cont ->
                 resultCallbacks[callbackId] = { res ->
                     if (res.startsWith("ERROR:")) {
                         cont.resumeWithException(Exception(res.substring(6)))
@@ -184,9 +184,10 @@ class WebViewBridge(private val context: Context) {
                         cont.resume(res)
                     }
                 }
-            }, { cause ->
-                resultCallbacks.remove(callbackId)
-            })
+                cont.invokeOnCancellation {
+                    resultCallbacks.remove(callbackId)
+                }
+            }
         }.also {
             // Inject callback into script
             val wrappedScript = """
@@ -217,7 +218,7 @@ class WebViewBridge(private val context: Context) {
     fun callFunction(name: String, args: Array<String>): String {
         val callbackId = nextCallbackId++
         return runBlocking(Dispatchers.IO) {
-            suspendCancellableCoroutine<String>({ cont ->
+            suspendCancellableCoroutine<String> { cont ->
                 resultCallbacks[callbackId] = { res ->
                     if (res.startsWith("ERROR:")) {
                         cont.resumeWithException(Exception(res.substring(6)))
@@ -225,9 +226,10 @@ class WebViewBridge(private val context: Context) {
                         cont.resume(res)
                     }
                 }
-            }, { cause ->
-                resultCallbacks.remove(callbackId)
-            })
+                cont.invokeOnCancellation {
+                    resultCallbacks.remove(callbackId)
+                }
+            }
         }.also {
             val argsJson = args.joinToString(", ") { "\"${it.replace("\"", "\\\"")}\"" }
             val wrappedScript = """
