@@ -1,5 +1,5 @@
 // Package nvidia provides the NVIDIA playground backend using the actual nvidia-playgroud-go codebase.
-//go:build nvidia || android_build
+//go:build nvidia
 package nvidia
 
 import (

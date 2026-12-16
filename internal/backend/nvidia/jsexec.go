@@ -1,4 +1,4 @@
-//go:build nvidia || android_build
+//go:build nvidia
 
 package nvidia
 
