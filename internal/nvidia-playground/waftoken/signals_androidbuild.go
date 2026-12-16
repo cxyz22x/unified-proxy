@@ -4,6 +4,7 @@
 package waftoken
 
 import (
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
