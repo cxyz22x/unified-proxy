@@ -3,6 +3,10 @@
 
 package waftoken
 
+import (
+	"encoding/base64"
+)
+
 // cryptoConfig is the parsed output of extractConfig(script) for Android
 type cryptoConfig struct {
 	Key           string            `json:"key"`

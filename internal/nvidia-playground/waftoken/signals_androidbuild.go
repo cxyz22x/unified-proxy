@@ -21,26 +21,6 @@ import (
 	"golang.org/x/crypto/scrypt"
 )
 
-// generateRandomID generates a random 16-byte hex ID
-func generateRandomID() string {
-	b := make([]byte, 16)
-	rand.Read(b)
-	return hex.EncodeToString(b)
-}
-
-// generateCanvasHash generates a random 32-byte hex canvas hash
-func generateCanvasHash() string {
-	b := make([]byte, 32)
-	rand.Read(b)
-	return hex.EncodeToString(b)
-}
-
-// sha256Sum returns SHA256 hash of data
-func sha256Sum(data []byte) []byte {
-	h := sha256.Sum256(data)
-	return h[:]
-}
-
 func buildSignals(s *session) map[string]interface{} {
 	now := time.Now()
 	startTime := now.Add(-time.Duration(mrand.Intn(200)+100) * time.Millisecond)
@@ -200,23 +180,24 @@ func hasLeadingZeroBits(hash []byte, n int) bool {
 	return true
 }
 
+// generateRandomID generates a random 16-byte base64 ID
 func generateRandomID() string {
 	b := make([]byte, 16)
 	rand.Read(b)
 	return base64.StdEncoding.EncodeToString(b)
 }
 
+// generateCanvasHash generates a random 32-byte base64 canvas hash
 func generateCanvasHash() string {
-	// Generate a consistent canvas fingerprint
 	b := make([]byte, 32)
 	rand.Read(b)
 	return base64.StdEncoding.EncodeToString(b)
 }
 
+// sha256Sum returns SHA256 hash of data
 func sha256Sum(data []byte) []byte {
-	// Placeholder
-	return nil
+	h := sha256.Sum256(data)
+	return h[:]
 }
 
 var _ = base64.StdEncoding
-var _ = math.MaxInt
