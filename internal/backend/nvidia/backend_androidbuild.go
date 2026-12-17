@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/captcha"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/captchatls"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/hcaptcha"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/models"
