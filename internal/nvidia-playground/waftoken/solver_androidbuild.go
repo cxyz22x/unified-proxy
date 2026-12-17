@@ -8,11 +8,9 @@ import (
 	"compress/flate"
 	"compress/gzip"
 	"context"
-	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,7 +19,6 @@ import (
 	mrand "math/rand"
 	"mime/multipart"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -274,7 +271,7 @@ func (s *session) solveHashcash(ctx context.Context, input string, difficulty in
 func (s *session) solveScrypt(ctx context.Context, input string, memory, difficulty int) (string, error) {
 	// Scrypt PoW - memory-hard function
 	// We use the standard library's scrypt implementation
-	decoded, err := base64.StdEncoding.DecodeString(input)
+	_, err := base64.StdEncoding.DecodeString(input)
 	if err != nil {
 		return "", err
 	}
