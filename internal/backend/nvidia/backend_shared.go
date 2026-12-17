@@ -527,20 +527,28 @@ func (a tlsClientAdapter) Do(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	freq.Header = req.Header.Clone()
+	
+	// Convert headers (both are map[string][]string but different named types)
+	freq.Header = fhttp.Header(req.Header.Clone())
+	
 	freq.TransferEncoding = req.TransferEncoding
 	freq.Close = req.Close
 	freq.Host = req.Host
 	freq.Form = req.Form
 	freq.PostForm = req.PostForm
 	freq.MultipartForm = req.MultipartForm
-	freq.Trailer = req.Trailer
+	
+	// Convert trailer
+	freq.Trailer = fhttp.Header(req.Trailer)
+	
 	freq.RemoteAddr = req.RemoteAddr
 	freq.RequestURI = req.RequestURI
+	
+	// TLS state - fhttp uses standard tls.ConnectionState
 	freq.TLS = req.TLS
-	freq.Cancel = req.Cancel
-	freq.Response = req.Response
-	freq.Context = req.Context()
+	
+	// Set context on the request
+	freq = freq.WithContext(req.Context())
 
 	// Execute with tls-client
 	fresp, err := a.c.Do(freq)
@@ -555,16 +563,17 @@ func (a tlsClientAdapter) Do(req *http.Request) (*http.Response, error) {
 		Proto:         fresp.Proto,
 		ProtoMajor:    fresp.ProtoMajor,
 		ProtoMinor:    fresp.ProtoMinor,
-		Header:        fresp.Header,
+		Header:        http.Header(fresp.Header),
 		Body:          io.NopCloser(fresp.Body),
 		ContentLength: fresp.ContentLength,
 		TransferEncoding: fresp.TransferEncoding,
 		Close:         fresp.Close,
 		Uncompressed:  fresp.Uncompressed,
-		Trailer:       fresp.Trailer,
+		Trailer:       http.Header(fresp.Trailer),
 		Request:       req,
 		TLS:           fresp.TLS,
 	}
+	
 	return resp, nil
 }
 
@@ -585,13 +594,12 @@ func (b *NvidiaBackend) ChatCompletion(ctx context.Context, req *protocol.OpenAI
 	clipReq := clipexec.Request{
 		Model:   req.Model,
 		Payload: body,
-		Headers: http.Header{},
+		Format:  sdktranslator.FormatOpenAI,
 	}
 
 	opts := clipexec.Options{
 		SourceFormat:     sdktranslator.FormatOpenAI,
 		OriginalRequest:  req,
-		Headers:          http.Header{},
 	}
 
 	resp, err := b.exec.Execute(ctx, nil, clipReq, opts)
@@ -625,13 +633,12 @@ func (b *NvidiaBackend) ChatCompletionStream(ctx context.Context, req *protocol.
 	clipReq := clipexec.Request{
 		Model:   req.Model,
 		Payload: body,
-		Headers: http.Header{},
+		Format:  sdktranslator.FormatOpenAI,
 	}
 
 	opts := clipexec.Options{
 		SourceFormat:     sdktranslator.FormatOpenAI,
 		OriginalRequest:  req,
-		Headers:          http.Header{},
 	}
 
 	streamResult, err := b.exec.ExecuteStream(ctx, nil, clipReq, opts)
