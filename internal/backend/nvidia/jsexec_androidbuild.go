@@ -46,8 +46,21 @@ type webViewHSWSolver struct {
 	loaded   bool
 }
 
+// jsExecutorHSWBundleAdapter adapts our HSWBundle to jsExecutor.HSWBundle interface
+type jsExecutorHSWBundleAdapter struct {
+	*HSWBundle
+}
+
+func (a *jsExecutorHSWBundleAdapter) Close() error {
+	return nil
+}
+
+func (a *jsExecutorHSWBundleAdapter) HeapStats() jsExecutor.HSWHeapStats {
+	return jsExecutor.HSWHeapStats{}
+}
+
 // NewWebViewExecutorImpl creates a WebView-based JSExecutor (Android only)
-func NewWebViewExecutorImpl() (jsExecutor.JSExecutor, error) {
+func NewWebViewExecutorImpl() (JSExecutor, error) {
 	e := &webViewJSExecutor{
 		hswLoader: &webViewHSWLoader{},
 	}
@@ -74,7 +87,7 @@ func (e *webViewJSExecutor) init() error {
 	return nil
 }
 
-func (e *webViewJSExecutor) ExtractCryptoConfig(ctx context.Context, challengeScript string) (*jsExecutor.WAFTokenConfig, error) {
+func (e *webViewJSExecutor) ExtractCryptoConfig(ctx context.Context, challengeScript string) (*WAFTokenConfig, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
@@ -106,7 +119,7 @@ func (e *webViewJSExecutor) ExtractCryptoConfig(ctx context.Context, challengeSc
 	if cfg.Identifier == "" {
 		return nil, fmt.Errorf("no identifier found")
 	}
-	return &jsExecutor.WAFTokenConfig{
+	return &WAFTokenConfig{
 		Key:           cfg.Key,
 		Identifier:    cfg.Identifier,
 		TypeNames:     cfg.TypeNames,
@@ -215,11 +228,15 @@ func (l *webViewHSWLoader) LoadSolver(ctx context.Context, location string) (jsE
 	return s, nil
 }
 
-func (l *webViewHSWLoader) Load(ctx context.Context, location string) (*jsExecutor.HSWBundle, error) {
-	return &jsExecutor.HSWBundle{
-		Location: location,
-		Version:  "v1",
-		Source:   "// Bundle loaded from assets",
+func (l *webViewHSWLoader) Load(ctx context.Context, url string) (jsExecutor.HSWBundle, error) {
+	// Extract location from URL if needed
+	location := url
+	return &jsExecutorHSWBundleAdapter{
+		HSWBundle: &HSWBundle{
+			Location: location,
+			Version:  "v1",
+			Source:   "// Bundle loaded from assets",
+		},
 	}, nil
 }
 
@@ -282,10 +299,19 @@ func (s *webViewHSWSolver) Close() error {
 	return nil
 }
 
-func (s *webViewHSWSolver) Bundle() *jsExecutor.HSWBundle {
+func (s *webViewHSWSolver) Bundle() jsExecutor.HSWBundle {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.bundle
+	if s.bundle == nil {
+		return &jsExecutorHSWBundleAdapter{
+			HSWBundle: &HSWBundle{
+				Location: s.location,
+				Version:  "v1",
+				Source:   "// Loaded from assets",
+			},
+		}
+	}
+	return &jsExecutorHSWBundleAdapter{HSWBundle: s.bundle}
 }
 
 func (s *webViewHSWSolver) HeapStats() jsExecutor.HSWHeapStats {
@@ -297,6 +323,6 @@ func (s *webViewHSWSolver) RetainedValueCount() int {
 }
 
 // NewJSExecutor creates a new WebView-based JSExecutor (Android only)
-func NewJSExecutor() (jsExecutor.JSExecutor, error) {
+func NewJSExecutor() (JSExecutor, error) {
 	return NewWebViewExecutorImpl()
 }

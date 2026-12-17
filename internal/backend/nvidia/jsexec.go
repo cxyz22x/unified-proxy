@@ -1,33 +1,25 @@
-//go:build nvidia
+//go:build nvidia || android_build
 
 package nvidia
 
 import (
-	"fmt"
+	"context"
 
 	"github.com/cxyz22x/unified-proxy/internal/jsExecutor"
 )
 
-// JSExecutor is an alias for jsExecutor.JSExecutor
-type JSExecutor = jsExecutor.JSExecutor
+// JSExecutor is the interface for JavaScript execution.
+// On desktop, this uses v8go. On Android, this uses WebView.
+type JSExecutor interface {
+	// ExtractCryptoConfig extracts the crypto config from AWS WAF challenge JavaScript
+	ExtractCryptoConfig(ctx context.Context, challengeScript string) (*jsExecutor.WAFTokenConfig, error)
+
+	// HSWLoader returns an HSWLoader for hCaptcha proof-of-work
+	HSWLoader() jsExecutor.HSWLoader
+
+	// Close cleans up resources
+	Close() error
+}
 
 // WAFTokenConfig is an alias for jsExecutor.WAFTokenConfig
 type WAFTokenConfig = jsExecutor.WAFTokenConfig
-
-// HSWSolver is an alias for jsExecutor.HSWSolver
-type HSWSolver = jsExecutor.HSWSolver
-
-// HSWLoader is an alias for jsExecutor.HSWLoader
-type HSWLoader = jsExecutor.HSWLoader
-
-// HSWBundle is an alias for jsExecutor.HSWBundle
-type HSWBundle = jsExecutor.HSWBundle
-
-// HSWHeapStats is an alias for jsExecutor.HSWHeapStats
-type HSWHeapStats = jsExecutor.HSWHeapStats
-
-// NewJSExecutor creates a new JSExecutor based on the platform (v8go on desktop, WebView on Android)
-func NewJSExecutor() (JSExecutor, error) {
-	// This will be implemented by the platform-specific files
-	return nil, fmt.Errorf("NewJSExecutor not implemented for this platform")
-}

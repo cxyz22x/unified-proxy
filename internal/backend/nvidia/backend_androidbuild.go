@@ -48,7 +48,7 @@ func New() backend.Backend {
 	}
 	
 	// Initialize JSExecutor for Android
-	jsExec, err := NewWebViewExecutor()
+	jsExec, err := NewJSExecutor()
 	if err != nil {
 		log.Printf("Android WebView JSExecutor init failed: %v", err)
 	} else {
@@ -76,6 +76,36 @@ func (b *AndroidBackend) Close() error {
 // Name returns the backend name
 func (b *AndroidBackend) Name() string {
 	return "nvidia"
+}
+
+// hcaptchaHSWLoaderAdapter adapts jsExecutor.HSWLoader to hcaptcha.HSWLoader
+type hcaptchaHSWLoaderAdapter struct {
+	loader jsExecutor.HSWLoader
+}
+
+func (a *hcaptchaHSWLoaderAdapter) LoadSolver(ctx context.Context, location string) (hcaptcha.HSWSolver, error) {
+	jsSolver, err := a.loader.LoadSolver(ctx, location)
+	if err != nil {
+		return nil, err
+	}
+	return &hcaptchaHSWSolverAdapter{solver: jsSolver}, nil
+}
+
+// hcaptchaHSWSolverAdapter adapts jsExecutor.HSWSolver to hcaptcha.HSWSolver
+type hcaptchaHSWSolverAdapter struct {
+	solver jsExecutor.HSWSolver
+}
+
+func (a *hcaptchaHSWSolverAdapter) SolveRequest(ctx context.Context, jwt, href string) (string, error) {
+	return a.solver.SolveRequest(ctx, jwt, href)
+}
+
+func (a *hcaptchaHSWSolverAdapter) Crypto(ctx context.Context, rounds int, plain []byte) ([]byte, error) {
+	return a.solver.Crypto(ctx, rounds, plain)
+}
+
+func (a *hcaptchaHSWSolverAdapter) Close() {
+	a.solver.Close()
 }
 
 // InitAndroid initializes the backend with Android-specific JSExecutor integration
@@ -142,11 +172,11 @@ func (b *NvidiaBackend) InitAndroid(ctx context.Context, config map[string]any) 
 	// Set HTTP clients for hcaptcha and hsw
 	hcaptcha.SetHTTPClient(&http.Client{Timeout: 60 * time.Second, Transport: captchaTransport})
 	
-	// Set HSWLoader on hcaptcha to use our JSExecutor's HSWLoader
+	// Set HSWLoader on hcaptcha to use our JSExecutor's HSWLoader (with adapter)
 	if b.jsExecutor != nil {
 		hswLoader := b.jsExecutor.HSWLoader()
 		if hswLoader != nil {
-			hcaptcha.SetHSWLoader(hswLoader)
+			hcaptcha.SetHSWLoader(&hcaptchaHSWLoaderAdapter{loader: hswLoader})
 			log.Printf("HSWLoader set on hcaptcha from JSExecutor")
 		}
 	}

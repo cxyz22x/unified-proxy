@@ -4,9 +4,11 @@ package nvidia
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -25,25 +27,35 @@ import (
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/provider/nvidia"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/waftoken"
 	"github.com/cxyz22x/unified-proxy/internal/jsExecutor"
+	"github.com/cxyz22x/unified-proxy/internal/protocol"
 
 	tlsclient "github.com/bogdanfinn/tls-client"
 	tlsprofiles "github.com/bogdanfinn/tls-client/profiles"
+	fhttp "github.com/bogdanfinn/fhttp"
+
+	clipexec "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/executor"
+	sdktranslator "github.com/router-for-me/CLIProxyAPI/v7/sdk/translator"
+
+	"github.com/cxyz22x/unified-proxy/internal/backend"
 )
 
 // NvidiaBackend is the shared backend implementation for both desktop and Android
 type NvidiaBackend struct {
 	// Configuration
-	autoCaptcha  bool
-	poolSize     int
-	poolWorkers  int
-	poolTTL      time.Duration
-	poolIdle     time.Duration
-	captchaWait  time.Duration
-	coalesceMs   int
-	maxInflight  int
-	inflightWait time.Duration
-	modelRefresh time.Duration
-	modelCache   string
+	autoCaptcha   bool
+	poolSize      int
+	poolWorkers   int
+	poolTTL       time.Duration
+	poolIdle      time.Duration
+	captchaWait   time.Duration
+	coalesceMs    int
+	maxInflight   int
+	inflightWait  time.Duration
+	modelRefresh  time.Duration
+	modelCache    string
+	flagCaptcha   string
+	catalogCookie string
+	captchaProxy  *url.URL
 
 	// HTTP client and TLS
 	client      *http.Client
@@ -52,14 +64,14 @@ type NvidiaBackend struct {
 	dialer      *net.Dialer
 
 	// Model registry
-	models      []models.Model
-	modelMap    map[string]models.Model
+	models      []models.ModelInfo
+	modelMap    map[string]models.ModelInfo
 	lastRefresh time.Time
 	modelMu     sync.RWMutex
 
 	// Captcha pool
-	captchaPool *captcha.Pool
-	poolMu      sync.Mutex
+	pool       *captcha.Pool
+	poolMu     sync.Mutex
 
 	// Request coalescing
 	inflight    map[string]*inflightRequest
@@ -77,31 +89,20 @@ type NvidiaBackend struct {
 	started bool
 	ctx     context.Context
 	cancel  context.CancelFunc
+	exec    *nvidia.Executor
 }
 
 // inflightRequest tracks a coalesced request
 type inflightRequest struct {
 	ctx       context.Context
-	req       *protocol.ChatCompletionRequest
-	responses chan *protocol.ChatCompletionResponse
+	req       *protocol.OpenAIRequest
+	responses chan *protocol.OpenAIResponse
 	err       error
 	started   time.Time
 }
 
-// tlsClientAdapter creates a tls-client HTTP client
-func tlsClientAdapter() (tlsclient.HttpClient, error) {
-	jar := tlsclient.NewCookieJar()
-	options := []tlsclient.HttpClientOption{
-		tlsclient.WithTimeoutSeconds(120),
-		tlsclient.WithClientProfile(tlsprofiles.Chrome_120),
-		tlsclient.WithCookieJar(jar),
-		tlsclient.WithInsecureSkipVerify(true),
-	}
-	return tlsclient.NewHttpClient(options...)
-}
-
-// bypassHostProxy returns a proxy function that bypasses proxy for specific hosts
-func bypassHostProxy(proxyURL string) func(*http.Request) (*url.URL, error) {
+// bypassHostProxyForEnv returns a proxy function that bypasses proxy for specific hosts
+func bypassHostProxyForEnv(proxyURL string) func(*http.Request) (*url.URL, error) {
 	if proxyURL == "" {
 		return http.ProxyFromEnvironment
 	}
@@ -138,12 +139,37 @@ func isPrivate172(host string) bool {
 	return second >= 16 && second <= 31
 }
 
+// bypassHostProxy returns a proxy function that bypasses the proxy for a specific host
+func bypassHostProxy(proxyFunc func(*http.Request) (*url.URL, error), bypassHost string) func(*http.Request) (*url.URL, error) {
+	return func(req *http.Request) (*url.URL, error) {
+		if req.URL.Hostname() == bypassHost {
+			return nil, nil
+		}
+		if proxyFunc != nil {
+			return proxyFunc(req)
+		}
+		return nil, nil
+	}
+}
+
+// createTLSClient creates a tls-client HTTP client
+func createTLSClient() (tlsclient.HttpClient, error) {
+	jar := tlsclient.NewCookieJar()
+	options := []tlsclient.HttpClientOption{
+		tlsclient.WithTimeoutSeconds(120),
+		tlsclient.WithClientProfile(tlsprofiles.Chrome_120),
+		tlsclient.WithCookieJar(jar),
+		tlsclient.WithInsecureSkipVerify(),
+	}
+	return tlsclient.NewHttpClient(tlsclient.NewNoopLogger(), options...)
+}
+
 // InitShared initializes shared backend components
 func (b *NvidiaBackend) InitShared(ctx context.Context) error {
 	b.ctx, b.cancel = context.WithCancel(ctx)
 
 	// Initialize TLS client
-	client, err := tlsClientAdapter()
+	client, err := createTLSClient()
 	if err != nil {
 		return fmt.Errorf("create TLS client: %w", err)
 	}
@@ -152,7 +178,7 @@ func (b *NvidiaBackend) InitShared(ctx context.Context) error {
 	// Initialize HTTP client with proxy support
 	b.client = &http.Client{
 		Transport: &http.Transport{
-			Proxy:              bypassHostProxy(""),
+			Proxy:              bypassHostProxyForEnv(""),
 			DialContext:        b.dialer.DialContext,
 			TLSClientConfig:    b.tlsConfig,
 			MaxIdleConns:       100,
@@ -164,10 +190,13 @@ func (b *NvidiaBackend) InitShared(ctx context.Context) error {
 
 	// Initialize captcha pool if auto-captcha is enabled
 	if b.autoCaptcha {
-		b.captchaPool = captcha.NewPool(b.poolSize, b.poolWorkers, b.poolTTL, b.poolIdle)
-		if err := b.captchaPool.Start(b.ctx); err != nil {
-			return fmt.Errorf("start captcha pool: %w", err)
+		poolCfg := captcha.PoolConfig{
+			Size:        b.poolSize,
+			Workers:     b.poolWorkers,
+			TTL:         b.poolTTL,
+			IdleTimeout: b.poolIdle,
 		}
+		b.pool = captcha.NewPool(b.ctx, b.powExtractTimed(), poolCfg)
 	}
 
 	// Load models
@@ -191,7 +220,7 @@ func (b *NvidiaBackend) loadModels() error {
 	// Try to load from cache first
 	if data, err := os.ReadFile(b.modelCache); err == nil {
 		var cached struct {
-			Models      []models.Model `json:"models"`
+			Models      []models.ModelInfo `json:"models"`
 			FunctionIDs map[string]string `json:"function_ids"`
 			Timestamp   time.Time      `json:"timestamp"`
 		}
@@ -200,7 +229,7 @@ func (b *NvidiaBackend) loadModels() error {
 			b.functionIDs = cached.FunctionIDs
 			b.lastRefresh = cached.Timestamp
 			for _, m := range b.models {
-				b.modelMap[m.ID] = m
+				b.modelMap[m.Slug] = m
 			}
 			log.Printf("Loaded %d models from cache", len(b.models))
 			return nil
@@ -245,16 +274,15 @@ func (b *NvidiaBackend) refreshModels() error {
 		return err
 	}
 
-	b.models = make([]models.Model, 0, len(apiResp.Models))
-	b.modelMap = make(map[string]models.Model)
+	b.models = make([]models.ModelInfo, 0, len(apiResp.Models))
+	b.modelMap = make(map[string]models.ModelInfo)
 	b.functionIDs = make(map[string]string)
 
 	for _, m := range apiResp.Models {
-		model := models.Model{
-			ID:          m.ID,
-			Name:        m.Name,
-			Description: m.Description,
-			FunctionID:  m.FunctionID,
+		model := models.ModelInfo{
+			Slug:       m.ID,
+			Namespace:  models.Namespace,
+			FunctionID: m.FunctionID,
 		}
 		b.models = append(b.models, model)
 		b.modelMap[m.ID] = model
@@ -265,7 +293,7 @@ func (b *NvidiaBackend) refreshModels() error {
 
 	// Save to cache
 	cacheData := struct {
-		Models      []models.Model      `json:"models"`
+		Models      []models.ModelInfo      `json:"models"`
 		FunctionIDs map[string]string   `json:"function_ids"`
 		Timestamp   time.Time           `json:"timestamp"`
 	}{
@@ -314,33 +342,31 @@ func (b *NvidiaBackend) setFunctionID(modelID, functionID string) {
 	b.functionIDs[modelID] = functionID
 }
 
-// ChatCompletion implements the backend.ChatCompletion interface
-func (b *NvidiaBackend) ChatCompletion(ctx context.Context, req *protocol.ChatCompletionRequest) (*protocol.ChatCompletionResponse, error) {
-	// Implementation will be in platform-specific files
-	return nil, fmt.Errorf("ChatCompletion not implemented in shared backend")
-}
 
-// ChatCompletionStream implements streaming chat completion
-func (b *NvidiaBackend) ChatCompletionStream(ctx context.Context, req *protocol.ChatCompletionRequest) (<-chan *protocol.ChatCompletionResponse, error) {
-	return nil, fmt.Errorf("ChatCompletionStream not implemented in shared backend")
-}
-
-// Models returns the list of available models
-func (b *NvidiaBackend) Models() []models.Model {
+// ListModels returns the list of available models (shared implementation)
+func (b *NvidiaBackend) ListModels(ctx context.Context) ([]protocol.Model, error) {
 	b.modelMu.RLock()
 	defer b.modelMu.RUnlock()
-	result := make([]models.Model, len(b.models))
-	copy(result, b.models)
-	return result
+	result := make([]protocol.Model, 0, len(b.models))
+	for _, m := range b.models {
+		result = append(result, protocol.Model{
+			ID:      m.Slug,
+			Object:  "model",
+			Created: time.Now().Unix(),
+			OwnedBy: "nvidia",
+			Name:    m.Slug,
+		})
+	}
+	return result, nil
 }
 
-// Close cleans up backend resources
+// Close cleans up backend resources (shared implementation)
 func (b *NvidiaBackend) Close() error {
 	if b.coalesceTicker != nil {
 		b.coalesceTicker.Stop()
 	}
-	if b.captchaPool != nil {
-		b.captchaPool.Close()
+	if b.pool != nil {
+		b.pool.Close()
 	}
 	if b.cancel != nil {
 		b.cancel()
@@ -496,20 +522,170 @@ type tlsClientAdapter struct {
 }
 
 func (a tlsClientAdapter) Do(req *http.Request) (*http.Response, error) {
-	return a.c.Do(req)
+	// Convert net/http.Request to fhttp.Request
+	freq, err := fhttp.NewRequest(req.Method, req.URL.String(), req.Body)
+	if err != nil {
+		return nil, err
+	}
+	freq.Header = req.Header.Clone()
+	freq.TransferEncoding = req.TransferEncoding
+	freq.Close = req.Close
+	freq.Host = req.Host
+	freq.Form = req.Form
+	freq.PostForm = req.PostForm
+	freq.MultipartForm = req.MultipartForm
+	freq.Trailer = req.Trailer
+	freq.RemoteAddr = req.RemoteAddr
+	freq.RequestURI = req.RequestURI
+	freq.TLS = req.TLS
+	freq.Cancel = req.Cancel
+	freq.Response = req.Response
+	freq.Context = req.Context()
+
+	// Execute with tls-client
+	fresp, err := a.c.Do(freq)
+	if err != nil {
+		return nil, err
+	}
+
+	// Convert fhttp.Response to net/http.Response
+	resp := &http.Response{
+		Status:        fresp.Status,
+		StatusCode:    fresp.StatusCode,
+		Proto:         fresp.Proto,
+		ProtoMajor:    fresp.ProtoMajor,
+		ProtoMinor:    fresp.ProtoMinor,
+		Header:        fresp.Header,
+		Body:          io.NopCloser(fresp.Body),
+		ContentLength: fresp.ContentLength,
+		TransferEncoding: fresp.TransferEncoding,
+		Close:         fresp.Close,
+		Uncompressed:  fresp.Uncompressed,
+		Trailer:       fresp.Trailer,
+		Request:       req,
+		TLS:           fresp.TLS,
+	}
+	return resp, nil
 }
 
-// bypassHostProxy wraps pf so that requests to the given base URL always dial directly
-func bypassHostProxy(pf func(*http.Request) (*url.URL, error), baseURL string) func(*http.Request) (*url.URL, error) {
-	u, err := url.Parse(baseURL)
+// Name returns the backend name (shared implementation)
+func (b *NvidiaBackend) Name() string { return "nvidia" }
+
+// ChatCompletion processes a chat completion request (shared implementation)
+func (b *NvidiaBackend) ChatCompletion(ctx context.Context, req *protocol.OpenAIRequest) (*protocol.OpenAIResponse, error) {
+	if b.exec == nil {
+		return nil, errors.New("NVIDIA backend not initialized")
+	}
+
+	body, err := json.Marshal(req)
 	if err != nil {
-		return pf
+		return nil, err
 	}
-	directHost := strings.ToLower(u.Hostname())
-	return func(req *http.Request) (*url.URL, error) {
-		if req != nil && req.URL != nil && strings.EqualFold(req.URL.Hostname(), directHost) {
-			return nil, nil
+
+	clipReq := clipexec.Request{
+		Model:   req.Model,
+		Payload: body,
+		Headers: http.Header{},
+	}
+
+	opts := clipexec.Options{
+		SourceFormat:     sdktranslator.FormatOpenAI,
+		OriginalRequest:  req,
+		Headers:          http.Header{},
+	}
+
+	resp, err := b.exec.Execute(ctx, nil, clipReq, opts)
+	if err != nil {
+		return nil, err
+	}
+
+	var out protocol.OpenAIResponse
+	if err := json.Unmarshal(resp.Payload, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ChatCompletionStream processes a streaming chat completion request (shared implementation)
+func (b *NvidiaBackend) ChatCompletionStream(ctx context.Context, req *protocol.OpenAIRequest, callback func(*protocol.OpenAIResponse) error) error {
+	if b.exec == nil {
+		return errors.New("NVIDIA backend not initialized")
+	}
+
+	if req.Stream == nil || !*req.Stream {
+		stream := true
+		req.Stream = &stream
+	}
+
+	body, err := json.Marshal(req)
+	if err != nil {
+		return err
+	}
+
+	clipReq := clipexec.Request{
+		Model:   req.Model,
+		Payload: body,
+		Headers: http.Header{},
+	}
+
+	opts := clipexec.Options{
+		SourceFormat:     sdktranslator.FormatOpenAI,
+		OriginalRequest:  req,
+		Headers:          http.Header{},
+	}
+
+	streamResult, err := b.exec.ExecuteStream(ctx, nil, clipReq, opts)
+	if err != nil {
+		return err
+	}
+
+	for chunk := range streamResult.Chunks {
+		if chunk.Err != nil {
+			return chunk.Err
 		}
-		return pf(req)
+		var out protocol.OpenAIResponse
+		if err := json.Unmarshal(chunk.Payload, &out); err != nil {
+			return err
+		}
+		if err := callback(&out); err != nil {
+			return err
+		}
 	}
+	return nil
+}
+
+// HealthCheck verifies backend connectivity (shared implementation)
+func (b *NvidiaBackend) HealthCheck(ctx context.Context) error {
+	if b.exec == nil {
+		return errors.New("NVIDIA backend not initialized")
+	}
+	modelList := models.All()
+	if len(modelList) == 0 {
+		return errors.New("no models available")
+	}
+	return nil
+}
+
+// Shutdown gracefully stops the backend (shared implementation)
+func (b *NvidiaBackend) Shutdown(ctx context.Context) error {
+	if b.coalesceTicker != nil {
+		b.coalesceTicker.Stop()
+	}
+	if b.pool != nil {
+		b.pool.Close()
+	}
+	if b.cancel != nil {
+		b.cancel()
+	}
+	if b.jsExecutor != nil {
+		b.jsExecutor.Close()
+		b.jsExecutor = nil
+	}
+	b.started = false
+	return nil
+}
+
+// SetHTTPClient allows injecting a custom HTTP client (for testing/proxy)
+func (b *NvidiaBackend) SetHTTPClient(client backend.HTTPClient) {
+	// Not directly applicable - we manage our own HTTP clients
 }
