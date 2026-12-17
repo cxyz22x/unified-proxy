@@ -11,8 +11,6 @@ import (
 	_ "github.com/cxyz22x/unified-proxy/internal/backend/opencode"
 	_ "github.com/cxyz22x/unified-proxy/internal/backend/pplx"
 	_ "github.com/cxyz22x/unified-proxy/internal/backend/venice"
-	_ "github.com/cxyz22x/unified-proxy/internal/backend/vpn"
-	_ "github.com/cxyz22x/unified-proxy/internal/backend/v2tun"
 )
 
 // #include <stdlib.h>

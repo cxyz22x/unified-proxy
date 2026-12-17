@@ -6,7 +6,7 @@ echo "=== Testing all backends on Linux ==="
 # Test binary already built by CI step (without nvidia tag)
 
 # Test each backend (nvidia requires v8go which needs special CI setup)
-for backend in opencode mistral cline venice copilot pplx edgeone vpn v2tun; do
+for backend in opencode mistral cline venice copilot pplx edgeone; do
     echo ""
     echo "=== Testing $backend ==="
     timeout 30 ./test_backends -backend=$backend -port=0 &
