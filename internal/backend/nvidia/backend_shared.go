@@ -25,6 +25,7 @@ import (
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/models"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/provider/nvidia"
 	"github.com/cxyz22x/unified-proxy/internal/jsExecutor"
+	"github.com/cxyz22x/unified-proxy/internal/protocol"
 
 	tlsclient "github.com/bogdanfinn/tls-client"
 	tlsprofiles "github.com/bogdanfinn/tls-client/profiles"

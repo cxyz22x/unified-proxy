@@ -11,8 +11,10 @@ import (
 	"time"
 
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/captcha"
+	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/captchatls"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/hcaptcha"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/models"
+	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/waftoken"
 	"github.com/cxyz22x/unified-proxy/internal/jsExecutor"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/hsw"
 
