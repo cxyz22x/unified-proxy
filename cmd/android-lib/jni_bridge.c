@@ -7,15 +7,15 @@
 #define LOGD(...) __android_log_print(ANDROID_LOG_DEBUG, LOG_TAG, __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
-static JavaVM* g_jvm = nullptr;
-static jobject g_webview_bridge = nullptr;
-static jclass g_webview_bridge_class = nullptr;
+static JavaVM* g_jvm = NULL;
+static jobject g_webview_bridge = NULL;
+static jclass g_webview_bridge_class = NULL;
 
 // JNI_OnLoad to cache JavaVM
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     g_jvm = vm;
     JNIEnv* env;
-    if (vm->GetEnv((void**)&env, JNI_VERSION_1_6) != JNI_OK) {
+    if ((*vm)->GetEnv(vm, (void**)&env, JNI_VERSION_1_6) != JNI_OK) {
         return JNI_ERR;
     }
     
@@ -26,8 +26,8 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
         return JNI_ERR;
     }
     
-    g_webview_bridge_class = (jclass)env->NewGlobalRef(cls);
-    env->DeleteLocalRef(cls);
+    g_webview_bridge_class = (jclass)(*env)->NewGlobalRef(env, cls);
+        (*env)->DeleteLocalRef(env, cls);
     
     LOGD("JNI_OnLoad successful");
     return JNI_VERSION_1_6;
@@ -36,29 +36,29 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
 // JNI_OnUnload to clean up
 JNIEXPORT void JNICALL JNI_OnUnload(JavaVM* vm, void* reserved) {
     JNIEnv* env;
-    if (vm->GetEnv((void**)&env, JNI_VERSION_1_6) != JNI_OK) {
+    if ((*vm)->GetEnv(vm, (void**)&env, JNI_VERSION_1_6) != JNI_OK) {
         return;
     }
     
-    if (g_webview_bridge != nullptr) {
-        env->DeleteGlobalRef(g_webview_bridge);
-        g_webview_bridge = nullptr;
+    if (g_webview_bridge != NULL) {
+        (*env)->DeleteGlobalRef(env, g_webview_bridge);
+        g_webview_bridge = NULL;
     }
     
-    if (g_webview_bridge_class != nullptr) {
-        env->DeleteGlobalRef(g_webview_bridge_class);
-        g_webview_bridge_class = nullptr;
+    if (g_webview_bridge_class != NULL) {
+        (*env)->DeleteGlobalRef(env, g_webview_bridge_class);
+        g_webview_bridge_class = NULL;
     }
     
-    g_jvm = nullptr;
+    g_jvm = NULL;
 }
 
 // Helper to get JNIEnv
 static JNIEnv* getJNIEnv() {
     JNIEnv* env;
-    if (g_jvm->GetEnv((void**)&env, JNI_VERSION_1_6) != JNI_OK) {
-        if (g_jvm->AttachCurrentThread(&env, nullptr) != JNI_OK) {
-            return nullptr;
+    if ((*g_jvm)->GetEnv(g_jvm, (void**)&env, JNI_VERSION_1_6) != JNI_OK) {
+        if ((*g_jvm)->AttachCurrentThread(g_jvm, &env, NULL) != JNI_OK) {
+            return NULL;
         }
     }
     return env;
@@ -76,36 +76,36 @@ int initWebViewJNI() {
 // Evaluate script in WebView - called from Go
 char* evaluateScriptJNI(const char* script) {
     JNIEnv* env = getJNIEnv();
-    if (env == nullptr || g_webview_bridge == nullptr) {
+    if (env == NULL || g_webview_bridge == NULL) {
         LOGE("WebView not initialized in evaluateScriptJNI");
         return strdup("");
     }
     
-    jstring jscript = env->NewStringUTF(script);
-    jmethodID method = env->GetMethodID(g_webview_bridge_class, "evaluateScript", "(Ljava/lang/String;)Ljava/lang/String;");
-    if (method == nullptr) {
+    jstring jscript = (*env)->NewStringUTF(env, script);
+    jmethodID method = (*env)->GetMethodID(env, g_webview_bridge_class, "evaluateScript", "(Ljava/lang/String;)Ljava/lang/String;");
+    if (method == NULL) {
         LOGE("Failed to find evaluateScript method");
-        env->DeleteLocalRef(jscript);
+        (*env)->DeleteLocalRef(env, jscript);
         return strdup("");
     }
     
-    jstring result = (jstring)env->CallObjectMethod(g_webview_bridge, method, jscript);
-    env->DeleteLocalRef(jscript);
+    jstring result = (jstring)(*env)->CallObjectMethod(env, g_webview_bridge, method, jscript);
+    (*env)->DeleteLocalRef(env, jscript);
     
-    if (env->ExceptionCheck()) {
-        env->ExceptionDescribe();
-        env->ExceptionClear();
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
         return strdup("");
     }
     
-    if (result == nullptr) {
+    if (result == NULL) {
         return strdup("");
     }
     
-    const char* cstr = env->GetStringUTFChars(result, nullptr);
+    const char* cstr = (*env)->GetStringUTFChars(env, result, NULL);
     char* ret = strdup(cstr);
-    env->ReleaseStringUTFChars(result, cstr);
-    env->DeleteLocalRef(result);
+    (*env)->ReleaseStringUTFChars(env, result, cstr);
+    (*env)->DeleteLocalRef(env, result);
     
     return ret;
 }
@@ -113,52 +113,52 @@ char* evaluateScriptJNI(const char* script) {
 // Call function in WebView - called from Go
 char* callFunctionJNI(const char* name, const char** args, int argc) {
     JNIEnv* env = getJNIEnv();
-    if (env == nullptr || g_webview_bridge == nullptr) {
+    if (env == NULL || g_webview_bridge == NULL) {
         LOGE("WebView not initialized in callFunctionJNI");
         return strdup("");
     }
     
-    jstring jname = env->NewStringUTF(name);
+    jstring jname = (*env)->NewStringUTF(env, name);
     
     // Create String array
-    jclass stringClass = env->FindClass("java/lang/String");
-    jobjectArray jargs = env->NewObjectArray(argc, stringClass, nullptr);
+    jclass stringClass = (*env)->FindClass(env, "java/lang/String");
+    jobjectArray jargs = (*env)->NewObjectArray(env, argc, stringClass, NULL);
     
     for (int i = 0; i < argc; i++) {
-        jstring jarg = env->NewStringUTF(args[i]);
-        env->SetObjectArrayElement(jargs, i, jarg);
-        env->DeleteLocalRef(jarg);
+        jstring jarg = (*env)->NewStringUTF(env, args[i]);
+        (*env)->SetObjectArrayElement(env, jargs, i, jarg);
+        (*env)->DeleteLocalRef(env, jarg);
     }
     
-    jmethodID method = env->GetMethodID(g_webview_bridge_class, "callFunction", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/lang/String;");
-    if (method == nullptr) {
+    jmethodID method = (*env)->GetMethodID(env, g_webview_bridge_class, "callFunction", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/lang/String;");
+    if (method == NULL) {
         LOGE("Failed to find callFunction method");
-        env->DeleteLocalRef(jname);
-        env->DeleteLocalRef(jargs);
-        env->DeleteLocalRef(stringClass);
+        (*env)->DeleteLocalRef(env, jname);
+        (*env)->DeleteLocalRef(env, jargs);
+        (*env)->DeleteLocalRef(env, stringClass);
         return strdup("");
     }
     
-    jstring result = (jstring)env->CallObjectMethod(g_webview_bridge, method, jname, jargs);
+    jstring result = (jstring)(*env)->CallObjectMethod(env, g_webview_bridge, method, jname, jargs);
     
-    env->DeleteLocalRef(jname);
-    env->DeleteLocalRef(jargs);
-    env->DeleteLocalRef(stringClass);
+    (*env)->DeleteLocalRef(env, jname);
+    (*env)->DeleteLocalRef(env, jargs);
+    (*env)->DeleteLocalRef(env, stringClass);
     
-    if (env->ExceptionCheck()) {
-        env->ExceptionDescribe();
-        env->ExceptionClear();
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
         return strdup("");
     }
     
-    if (result == nullptr) {
+    if (result == NULL) {
         return strdup("");
     }
     
-    const char* cstr = env->GetStringUTFChars(result, nullptr);
+    const char* cstr = (*env)->GetStringUTFChars(env, result, NULL);
     char* ret = strdup(cstr);
-    env->ReleaseStringUTFChars(result, cstr);
-    env->DeleteLocalRef(result);
+    (*env)->ReleaseStringUTFChars(env, result, cstr);
+    (*env)->DeleteLocalRef(env, result);
     
     return ret;
 }
@@ -166,21 +166,21 @@ char* callFunctionJNI(const char* name, const char** args, int argc) {
 // Close WebView - called from Go
 void closeWebViewJNI() {
     JNIEnv* env = getJNIEnv();
-    if (env == nullptr || g_webview_bridge == nullptr) {
+    if (env == NULL || g_webview_bridge == NULL) {
         return;
     }
     
-    jmethodID method = env->GetMethodID(g_webview_bridge_class, "close", "()V");
-    if (method != nullptr) {
-        env->CallVoidMethod(g_webview_bridge, method);
+    jmethodID method = (*env)->GetMethodID(env, g_webview_bridge_class, "close", "()V");
+    if (method != NULL) {
+        (*env)->CallVoidMethod(env, g_webview_bridge, method);
     }
     
-    env->DeleteGlobalRef(g_webview_bridge);
-    g_webview_bridge = nullptr;
+    (*env)->DeleteGlobalRef(env, g_webview_bridge);
+    g_webview_bridge = NULL;
     
-    if (g_webview_bridge_class != nullptr) {
-        env->DeleteGlobalRef(g_webview_bridge_class);
-        g_webview_bridge_class = nullptr;
+    if (g_webview_bridge_class != NULL) {
+        (*env)->DeleteGlobalRef(env, g_webview_bridge_class);
+        g_webview_bridge_class = NULL;
     }
     
     LOGD("WebView closed");
@@ -189,49 +189,49 @@ void closeWebViewJNI() {
 // Initialize WebView from Java side (called by UnifiedNativeBridge)
 JNIEXPORT jboolean JNICALL
 Java_com_unifiedproxy_vpn_UnifiedNativeBridge_initWebView(JNIEnv* env, jobject thiz, jobject context) {
-    if (g_webview_bridge != nullptr) {
+    if (g_webview_bridge != NULL) {
         LOGD("WebView already initialized");
         return JNI_TRUE;
     }
     
-    jclass bridge_class = env->FindClass("com/unifiedproxy/vpn/WebViewBridge");
-    if (bridge_class == nullptr) {
+    jclass bridge_class = (*env)->FindClass(env, "com/unifiedproxy/vpn/WebViewBridge");
+    if (bridge_class == NULL) {
         LOGE("Failed to find WebViewBridge class");
         return JNI_FALSE;
     }
     
-    jmethodID constructor = env->GetMethodID(bridge_class, "<init>", "(Landroid/content/Context;)V");
-    if (constructor == nullptr) {
+    jmethodID constructor = (*env)->GetMethodID(env, bridge_class, "<init>", "(Landroid/content/Context;)V");
+    if (constructor == NULL) {
         LOGE("Failed to find WebViewBridge constructor");
-        env->DeleteLocalRef(bridge_class);
+        (*env)->DeleteLocalRef(env, bridge_class);
         return JNI_FALSE;
     }
     
-    jobject bridge = env->NewObject(bridge_class, constructor, context);
-    if (bridge == nullptr) {
+    jobject bridge = (*env)->NewObject(env, bridge_class, constructor, context);
+    if (bridge == NULL) {
         LOGE("Failed to create WebViewBridge instance");
-        env->DeleteLocalRef(bridge_class);
+        (*env)->DeleteLocalRef(env, bridge_class);
         return JNI_FALSE;
     }
     
-    g_webview_bridge = env->NewGlobalRef(bridge);
+    g_webview_bridge = (*env)->NewGlobalRef(env, bridge);
     // g_webview_bridge_class already set in JNI_OnLoad
     
     // Load JavaScript assets
-    jmethodID loadAssetsMethod = env->GetMethodID(bridge_class, "loadAssets", "()Z");
-    if (loadAssetsMethod != nullptr) {
-        jboolean result = env->CallBooleanMethod(g_webview_bridge, loadAssetsMethod);
-        if (env->ExceptionCheck()) {
-            env->ExceptionDescribe();
-            env->ExceptionClear();
+    jmethodID loadAssetsMethod = (*env)->GetMethodID(env, bridge_class, "loadAssets", "()Z");
+    if (loadAssetsMethod != NULL) {
+        jboolean result = (*env)->CallBooleanMethod(env, g_webview_bridge, loadAssetsMethod);
+        if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionDescribe(env);
+            (*env)->ExceptionClear(env);
             LOGE("Failed to load JavaScript assets");
         } else if (result == JNI_TRUE) {
             LOGD("JavaScript assets loaded successfully");
         }
     }
     
-    env->DeleteLocalRef(bridge);
-    env->DeleteLocalRef(bridge_class);
+    (*env)->DeleteLocalRef(env, bridge);
+    (*env)->DeleteLocalRef(env, bridge_class);
     
     LOGD("WebView initialized successfully from Java");
     return JNI_TRUE;
@@ -240,22 +240,22 @@ Java_com_unifiedproxy_vpn_UnifiedNativeBridge_initWebView(JNIEnv* env, jobject t
 // Evaluate script from Java side
 JNIEXPORT jstring JNICALL
 Java_com_unifiedproxy_vpn_UnifiedNativeBridge_evaluateScript(JNIEnv* env, jobject thiz, jstring script) {
-    if (g_webview_bridge == nullptr || g_webview_bridge_class == nullptr) {
+    if (g_webview_bridge == NULL || g_webview_bridge_class == NULL) {
         LOGE("WebView not initialized");
-        return env->NewStringUTF("");
+        return (*env)->NewStringUTF(env, "");
     }
     
-    jmethodID method = env->GetMethodID(g_webview_bridge_class, "evaluateScript", "(Ljava/lang/String;)Ljava/lang/String;");
-    if (method == nullptr) {
+    jmethodID method = (*env)->GetMethodID(env, g_webview_bridge_class, "evaluateScript", "(Ljava/lang/String;)Ljava/lang/String;");
+    if (method == NULL) {
         LOGE("Failed to find evaluateScript method");
-        return env->NewStringUTF("");
+        return (*env)->NewStringUTF(env, "");
     }
     
-    jstring result = (jstring)env->CallObjectMethod(g_webview_bridge, method, script);
-    if (env->ExceptionCheck()) {
-        env->ExceptionDescribe();
-        env->ExceptionClear();
-        return env->NewStringUTF("");
+    jstring result = (jstring)(*env)->CallObjectMethod(env, g_webview_bridge, method, script);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
+        return (*env)->NewStringUTF(env, "");
     }
     
     return result;
@@ -264,22 +264,22 @@ Java_com_unifiedproxy_vpn_UnifiedNativeBridge_evaluateScript(JNIEnv* env, jobjec
 // Call function from Java side
 JNIEXPORT jstring JNICALL
 Java_com_unifiedproxy_vpn_UnifiedNativeBridge_callFunction(JNIEnv* env, jobject thiz, jstring name, jobjectArray args) {
-    if (g_webview_bridge == nullptr || g_webview_bridge_class == nullptr) {
+    if (g_webview_bridge == NULL || g_webview_bridge_class == NULL) {
         LOGE("WebView not initialized");
-        return env->NewStringUTF("");
+        return (*env)->NewStringUTF(env, "");
     }
     
-    jmethodID method = env->GetMethodID(g_webview_bridge_class, "callFunction", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/lang/String;");
-    if (method == nullptr) {
+    jmethodID method = (*env)->GetMethodID(env, g_webview_bridge_class, "callFunction", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/lang/String;");
+    if (method == NULL) {
         LOGE("Failed to find callFunction method");
-        return env->NewStringUTF("");
+        return (*env)->NewStringUTF(env, "");
     }
     
-    jstring result = (jstring)env->CallObjectMethod(g_webview_bridge, method, name, args);
-    if (env->ExceptionCheck()) {
-        env->ExceptionDescribe();
-        env->ExceptionClear();
-        return env->NewStringUTF("");
+    jstring result = (jstring)(*env)->CallObjectMethod(env, g_webview_bridge, method, name, args);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
+        return (*env)->NewStringUTF(env, "");
     }
     
     return result;
@@ -288,18 +288,18 @@ Java_com_unifiedproxy_vpn_UnifiedNativeBridge_callFunction(JNIEnv* env, jobject 
 // Close WebView from Java side
 JNIEXPORT void JNICALL
 Java_com_unifiedproxy_vpn_UnifiedNativeBridge_closeWebView(JNIEnv* env, jobject thiz) {
-    if (g_webview_bridge != nullptr) {
-        jmethodID method = env->GetMethodID(g_webview_bridge_class, "close", "()V");
-        if (method != nullptr) {
-            env->CallVoidMethod(g_webview_bridge, method);
+    if (g_webview_bridge != NULL) {
+        jmethodID method = (*env)->GetMethodID(env, g_webview_bridge_class, "close", "()V");
+        if (method != NULL) {
+            (*env)->CallVoidMethod(env, g_webview_bridge, method);
         }
-        env->DeleteGlobalRef(g_webview_bridge);
-        g_webview_bridge = nullptr;
+        (*env)->DeleteGlobalRef(env, g_webview_bridge);
+        g_webview_bridge = NULL;
     }
     
-    if (g_webview_bridge_class != nullptr) {
-        env->DeleteGlobalRef(g_webview_bridge_class);
-        g_webview_bridge_class = nullptr;
+    if (g_webview_bridge_class != NULL) {
+        (*env)->DeleteGlobalRef(env, g_webview_bridge_class);
+        g_webview_bridge_class = NULL;
     }
     
     LOGD("WebView closed from Java");
