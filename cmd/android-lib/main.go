@@ -15,10 +15,7 @@ import (
 	_ "github.com/cxyz22x/unified-proxy/internal/backend/v2tun"
 )
 
-// Enable cgo for C source files
-/*
-#include <stdlib.h>
-*/
+// #include <stdlib.h>
 import "C"
 
 func main() {}
