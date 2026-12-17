@@ -8,7 +8,6 @@ import (
 	"compress/flate"
 	"compress/gzip"
 	"context"
-	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
@@ -188,8 +187,8 @@ type session struct {
 func newSession(targetURL, proxy string) *session {
 	screens := [][2]int{{1920, 1080}, {2560, 1440}, {1366, 768}, {1536, 864},
 		{1440, 900}, {1680, 1050}, {1280, 720}, {1600, 900}}
-	scr := screens[rand.Intn(len(screens))]
-	major := []string{"131", "132", "133"}[rand.Intn(3)]
+	scr := screens[mrand.Intn(len(screens))]
+	major := []string{"131", "132", "133"}[mrand.Intn(3)]
 	ua := fmt.Sprintf("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/%s.0.0.0 Safari/537.36", major)
 	return &session{
 		targetURL: targetURL,
@@ -247,7 +246,7 @@ func (s *session) solveHashcash(ctx context.Context, input string, difficulty in
 	}
 	
 	target := big.NewInt(1)
-	target.Lsh(target, 256-difficulty)
+	target.Lsh(target, uint(256-difficulty))
 	
 	nonce := make([]byte, 16)
 	for i := 0; i < 1000000; i++ {
@@ -280,12 +279,6 @@ func (s *session) solveScrypt(ctx context.Context, input string, memory, difficu
 		return "", err
 	}
 	
-	// Scrypt parameters
-	n := 1 << uint(memory)  // CPU/memory cost
-	r := 8                  // block size
-	p := 1                  // parallelization
-	keyLen := 32
-	
 	for i := 0; i < difficulty; i++ {
 		select {
 		case <-ctx.Done():
@@ -297,11 +290,6 @@ func (s *session) solveScrypt(ctx context.Context, input string, memory, difficu
 		if _, err := rand.Read(nonce); err != nil {
 			return "", err
 		}
-		
-		// Use scrypt - this is simplified, real implementation would use golang.org/x/crypto/scrypt
-		// For Android, we use a simpler approach
-		salt := append(decoded, nonce...)
-		// In production: dk, err := scrypt.Key(nonce, salt, n, r, p, keyLen)
 		
 		// Simplified: just return the nonce for now
 		// The actual validation happens server-side
@@ -402,19 +390,20 @@ func (s *session) solveAndPost(ctx context.Context, inputs *challengeInputs) (*t
 		}
 	} else {
 		payload["solution"] = nil
-		meta, err := json.Marshal(payload)
+			var meta []byte
+			meta, err = json.Marshal(payload)
 		if err != nil {
 			return nil, fmt.Errorf("waftoken: marshal solution metadata: %w", err)
 		}
 		var buf bytes.Buffer
 		w := multipart.NewWriter(&buf)
-		if err := w.WriteField("solution_data", solution); err != nil {
+			if err = w.WriteField("solution_data", solution); err != nil {
 			return nil, fmt.Errorf("waftoken: multipart solution_data: %w", err)
 		}
-		if err := w.WriteField("solution_metadata", string(meta)); err != nil {
+			if err = w.WriteField("solution_metadata", string(meta)); err != nil {
 			return nil, fmt.Errorf("waftoken: multipart solution_metadata: %w", err)
 		}
-		if err := w.Close(); err != nil {
+			if err = w.Close(); err != nil {
 			return nil, fmt.Errorf("waftoken: close multipart: %w", err)
 		}
 		body = buf.Bytes()
