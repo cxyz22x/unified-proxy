@@ -20,14 +20,11 @@ import (
 	"time"
 
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/captcha"
-	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/captchatls"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/hcaptcha"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/hcaptchapow"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/models"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/provider/nvidia"
-	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/waftoken"
 	"github.com/cxyz22x/unified-proxy/internal/jsExecutor"
-	"github.com/cxyz22x/unified-proxy/internal/protocol"
 
 	tlsclient "github.com/bogdanfinn/tls-client"
 	tlsprofiles "github.com/bogdanfinn/tls-client/profiles"

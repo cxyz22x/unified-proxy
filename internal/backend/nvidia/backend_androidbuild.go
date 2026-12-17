@@ -11,11 +11,8 @@ import (
 	"time"
 
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/captcha"
-	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/captchatls"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/hcaptcha"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/models"
-	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/provider/nvidia"
-	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/waftoken"
 	"github.com/cxyz22x/unified-proxy/internal/jsExecutor"
 	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/hsw"
 
@@ -23,7 +20,6 @@ import (
 	tlsprofiles "github.com/bogdanfinn/tls-client/profiles"
 
 	"github.com/cxyz22x/unified-proxy/internal/backend"
-	"github.com/cxyz22x/unified-proxy/internal/protocol"
 )
 
 // AndroidBackend is the NVIDIA backend for Android
