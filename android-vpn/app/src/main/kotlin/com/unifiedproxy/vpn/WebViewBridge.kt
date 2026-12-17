@@ -263,6 +263,23 @@ class WebViewBridge(private val context: Context) {
         }
     }
     
+        /**
+         * Load an hsw.js bundle into the WebView.
+         * Evaluates: shim + hsw.js source + export line
+         */
+        fun loadHswBundle(bundleSource: String, location: String): Boolean {
+            return try {
+                // The bundleSource already includes shim + patched hsw.js + export line
+                // Just evaluate it in the WebView
+                webView.post { webView.evaluateJavascript(bundleSource, null) }
+                Log.d(TAG, "hsw bundle loaded for location: $location")
+                true
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to load hsw bundle for $location", e)
+                false
+            }
+        }
+    
     /**
      * Close the WebView and clean up
      */

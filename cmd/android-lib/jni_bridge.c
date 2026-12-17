@@ -73,6 +73,34 @@ int initWebViewJNI() {
     return 0;
 }
 
+// Load hsw bundle into WebView - called from Go
+int loadHswBundleJNI(const char* bundleSource) {
+    JNIEnv* env = getJNIEnv();
+    if (env == NULL || g_webview_bridge == NULL) {
+        LOGE("WebView not initialized in loadHswBundleJNI");
+        return -1;
+    }
+    
+    jstring jscript = (*env)->NewStringUTF(env, bundleSource);
+    jmethodID method = (*env)->GetMethodID(env, g_webview_bridge_class, "loadHswBundle", "(Ljava/lang/String;)Z");
+    if (method == NULL) {
+        LOGE("Failed to find loadHswBundle method");
+        (*env)->DeleteLocalRef(env, jscript);
+        return -1;
+    }
+    
+    jboolean result = (*env)->CallBooleanMethod(env, g_webview_bridge, method, jscript);
+    (*env)->DeleteLocalRef(env, jscript);
+    
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
+        return -1;
+    }
+    
+    return result == JNI_TRUE ? 0 : -1;
+}
+
 // Evaluate script in WebView - called from Go
 char* evaluateScriptJNI(const char* script) {
     JNIEnv* env = getJNIEnv();

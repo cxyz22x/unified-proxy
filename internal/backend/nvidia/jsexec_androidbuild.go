@@ -13,16 +13,23 @@ package nvidia
 // char* evaluateScriptJNI(const char* script);
 // char* callFunctionJNI(const char* name, const char** args, int argc);
 // void closeWebViewJNI();
+// int loadHswBundleJNI(const char* bundleSource);
 import "C"
 import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"strings"
 	"sync"
+	"time"
 	"unsafe"
 
 	"github.com/cxyz22x/unified-proxy/internal/jsExecutor"
+	"github.com/cxyz22x/unified-proxy/internal/nvidia-playground/hsw"
 )
 
 // webViewJSExecutor implements JSExecutor using Android WebView via JNI
@@ -230,25 +237,132 @@ func (l *webViewHSWLoader) LoadSolver(ctx context.Context, location string) (jsE
 }
 
 func (l *webViewHSWLoader) Load(ctx context.Context, url string) (jsExecutor.HSWBundle, error) {
-	// Extract location from URL if needed
+	// Extract location from URL
 	location := url
+	
+	// Download the hsw.js bundle from the URL
+	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+	req.Header.Set("Accept", "*/*")
+	
+	client := &http.Client{Timeout: 60 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("hsw download failed: HTTP %d", resp.StatusCode)
+	}
+	
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20)) // 16MB limit
+	if err != nil {
+		return nil, err
+	}
+	
+	// Prepare the bundle (patch and add export line)
+	bundle, err := prepareBundle(body)
+	if err != nil {
+		return nil, err
+	}
+	
+	// Load the bundle into WebView
+	if err := loadHswBundle(bundle.Source); err != nil {
+		return nil, fmt.Errorf("failed to load bundle into WebView: %w", err)
+	}
+	
 	return &webViewHSWBundle{
 		location: location,
-		version:  "v1",
-		source:   "// Bundle loaded from assets",
+		version:  bundle.Version,
+		source:   bundle.Source,
 	}, nil
+}
+
+// prepareBundle prepares the hsw.js bundle for WebView (copied from hsw package)
+func prepareBundle(raw []byte) (*Bundle, error) {
+	src := string(raw)
+
+	// Neutralize feature tests that assume a real browser DOM:
+	src = strings.ReplaceAll(src, "J(I).language", `"en-US"`)
+	src = strings.ReplaceAll(src, "instanceof Window", "instanceof Object")
+	src = strings.ReplaceAll(src, "instanceof PerformanceResourceTiming", "instanceof Object")
+
+	// Detect the export binding
+	exportLine := "module.exports = hsw;"
+	version := "unknown"
+	
+	reWindowHSW := regexp.MustCompile(`window\.hsw\s*=`)
+	if reWindowHSW.MatchString(src) {
+		version = "v1"
+		exportLine = "module.exports = window.hsw;"
+	} else if strings.Contains(src, "module.exports") {
+		version = "v2-node"
+		exportLine = ""
+	} else if strings.Contains(src, "__wbg_") || strings.Contains(src, "wasm-bindgen") {
+		version = "v2"
+	}
+
+	// Embedded v2 wasm
+	wasm64 := ""
+	reEmbeddedWasm := regexp.MustCompile(`0,\s*null,\s*"([A-Za-z0-9+/=]{200,})"`)
+	reDataWasm := regexp.MustCompile(`data:(?:application/octet-stream|application/wasm);base64,([A-Za-z0-9+/=]{200,})`)
+	if m := reEmbeddedWasm.FindStringSubmatch(src); len(m) == 2 {
+		wasm64 = m[1]
+	} else if m := reDataWasm.FindStringSubmatch(src); len(m) == 2 {
+		wasm64 = m[1]
+	}
+
+	b := &Bundle{
+		Version: version,
+		WasmB64: wasm64,
+	}
+	b.Source = src + "\n" + exportLine
+	return b, nil
+}
+
+// Bundle represents a prepared hsw bundle
+type Bundle struct {
+	Version string
+	WasmB64 string
+	Source  string
+}
+
+// loadHswBundle loads the hsw bundle into WebView via JNI
+func loadHswBundle(bundleSource string) error {
+	cSource := C.CString(bundleSource)
+	defer C.free(unsafe.Pointer(cSource))
+	
+	result := C.loadHswBundleJNI(cSource)
+	if result != 0 {
+		return fmt.Errorf("failed to load hsw bundle into WebView")
+	}
+	return nil
 }
 
 func (s *webViewHSWSolver) ensureLoaded() error {
 	if s.loaded {
 		return nil
 	}
-	// Load hsw bundle from assets via JNI
-	// This would be implemented by calling JNI to load the bundle in WebView
+	
+	// Download and prepare the hsw.js bundle
+	b, err := hsw.Load(context.Background(), s.location)
+	if err != nil {
+		return fmt.Errorf("failed to download hsw bundle: %w", err)
+	}
+	
+	// Load the bundle into WebView
+	if err := loadHswBundle(b.Source); err != nil {
+		return fmt.Errorf("failed to load hsw bundle into WebView: %w", err)
+	}
+	
 	s.bundle = &webViewHSWBundle{
 		location: s.location,
-		version:  "v1",
-		source:   "// Loaded from assets",
+		version:  b.Version,
+		source:   b.Source,
 	}
 	s.loaded = true
 	return nil
@@ -263,9 +377,12 @@ func (s *webViewHSWSolver) SolveRequest(ctx context.Context, jwt, href string) (
 	}
 
 	// Call hsw module.exports(jwt, {href, ardata:null}) via JNI
-	// The bundle is already loaded in WebView via assets
-	args := []string{jwt, `{"href": "` + href + `", "ardata": null}`}
-	result, err := callFunctionJNI("hsw", args...)
+	// Use evaluateScriptJNI to properly pass JavaScript objects
+	escapedJwt := escapeJSString(jwt)
+	escapedHref := escapeJSString(href)
+	code := fmt.Sprintf("module.exports(%s, {href: %s, ardata: null});", escapedJwt, escapedHref)
+
+	result, err := evaluateScriptJNI(code)
 	if err != nil {
 		return "", err
 	}
@@ -281,10 +398,11 @@ func (s *webViewHSWSolver) Crypto(ctx context.Context, rounds int, plain []byte)
 	}
 
 	// Call crypto via JNI
-	// Convert data to base64
+	// Use evaluateScriptJNI to properly pass arguments
 	b64 := base64.StdEncoding.EncodeToString(plain)
-	args := []string{fmt.Sprintf("%d", rounds), b64}
-	result, err := callFunctionJNI("__hccrypto", args...)
+	code := fmt.Sprintf("__hccrypto(%d, %s);", rounds, escapeJSString(b64))
+
+	result, err := evaluateScriptJNI(code)
 	if err != nil {
 		return nil, err
 	}

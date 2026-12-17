@@ -271,14 +271,8 @@ func Download(ctx context.Context, location string) ([]byte, error) {
 }
 
 // Load downloads and prepares a Bundle for location.
-// For Android, this uses the custom HSWLoader from JSExecutor if available.
+// For Android, this downloads the bundle and prepares it for WebView evaluation.
 func Load(ctx context.Context, location string) (*Bundle, error) {
-	// If we have a custom loader (from JSExecutor), use it to get a solver
-	if customHSWLoader != nil {
-		// We can't easily get a Bundle from the JSExecutor's loader,
-		// so fall back to downloading and preparing the bundle source
-	}
-	
 	raw, err := Download(ctx, location)
 	if err != nil {
 		return nil, err
@@ -289,6 +283,27 @@ func Load(ctx context.Context, location string) (*Bundle, error) {
 	}
 	b.Location = location
 	b.URL = AssetURL(location)
+	return b, nil
+}
+
+// LoadAndCache downloads, prepares, and caches a bundle for the given location.
+// This is used by the JSExecutor's HSWLoader to load the bundle into WebView.
+func LoadAndCache(ctx context.Context, location string, jsExec jsExecutor.JSExecutor) (*Bundle, error) {
+	b, err := Load(ctx, location)
+	if err != nil {
+		return nil, err
+	}
+	
+	// Load the bundle into WebView via JSExecutor
+	if loader := jsExec.HSWLoader(); loader != nil {
+		// The JSExecutor's loader will handle loading the bundle into WebView
+		// We just need to ensure the bundle is available
+		_, err = loader.Load(ctx, b.URL)
+		if err != nil {
+			return nil, fmt.Errorf("failed to load bundle into WebView: %w", err)
+		}
+	}
+	
 	return b, nil
 }
 
