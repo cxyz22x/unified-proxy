@@ -16,6 +16,9 @@ import (
 )
 
 // Enable cgo for C source files
+/*
+#include <stdlib.h>
+*/
 import "C"
 
 func main() {}
