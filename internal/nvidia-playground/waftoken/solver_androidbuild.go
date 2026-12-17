@@ -124,15 +124,15 @@ func (s *session) doRequest(ctx context.Context, rawURL, method string, headers 
 		req.Header.Set(k, v)
 	}
 	req.Header.Set("Accept-Encoding", "gzip, deflate, br")
-	
+
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
-	
+
 	// Handle cookie parsing
 	s.jar.parseSetCookie(s.domain, resp.Header)
-	
+
 	// Handle compressed responses
 	var reader io.ReadCloser = resp.Body
 	switch resp.Header.Get("Content-Encoding") {
@@ -147,7 +147,7 @@ func (s *session) doRequest(ctx context.Context, rawURL, method string, headers 
 	case "br":
 		reader = io.NopCloser(brotli.NewReader(resp.Body))
 	}
-	
+
 	return &httpResponse{StatusCode: resp.StatusCode, Body: reader, Header: resp.Header}, nil
 }
 
@@ -223,14 +223,14 @@ func (s *session) solveNetworkBandwidth(ctx context.Context) (string, error) {
 		return "", err
 	}
 	defer resp.Body.Close()
-	
+
 	start := time.Now()
 	written, err := io.Copy(io.Discard, resp.Body)
 	duration := time.Since(start)
 	if err != nil {
 		return "", err
 	}
-	
+
 	mbps := float64(written) * 8 / 1_000_000 / duration.Seconds()
 	return fmt.Sprintf("%.2f", mbps), nil
 }
@@ -241,10 +241,10 @@ func (s *session) solveHashcash(ctx context.Context, input string, difficulty in
 	if err != nil {
 		return "", err
 	}
-	
+
 	target := big.NewInt(1)
 	target.Lsh(target, uint(256-difficulty))
-	
+
 	nonce := make([]byte, 16)
 	for i := 0; i < 1000000; i++ {
 		select {
@@ -252,19 +252,19 @@ func (s *session) solveHashcash(ctx context.Context, input string, difficulty in
 			return "", ctx.Err()
 		default:
 		}
-		
+
 		if _, err := rand.Read(nonce); err != nil {
 			return "", err
 		}
-		
+
 		hash := sha256.Sum256(append(decoded, nonce...))
 		hashInt := new(big.Int).SetBytes(hash[:])
-		
+
 		if hashInt.Cmp(target) < 0 {
 			return base64.StdEncoding.EncodeToString(nonce), nil
 		}
 	}
-	
+
 	return "", errors.New("hashcash: max iterations reached")
 }
 
@@ -275,48 +275,48 @@ func (s *session) solveScrypt(ctx context.Context, input string, memory, difficu
 	if err != nil {
 		return "", err
 	}
-	
+
 	for i := 0; i < difficulty; i++ {
 		select {
 		case <-ctx.Done():
 			return "", ctx.Err()
 		default:
 		}
-		
+
 		nonce := make([]byte, 16)
 		if _, err := rand.Read(nonce); err != nil {
 			return "", err
 		}
-		
+
 		// Simplified: just return the nonce for now
 		// The actual validation happens server-side
 		return base64.StdEncoding.EncodeToString(nonce), nil
 	}
-	
+
 	return "", errors.New("scrypt: max iterations reached")
 }
 
 func (s *session) browserHeaders() map[string]string {
-		h := map[string]string{
-			"Host":                      s.domain,
-			"sec-ch-ua":                 fmt.Sprintf(`"Chromium";v=%q, "Google Chrome";v=%q, "Not-A.Brand";v="8"`, s.chromeVer, s.chromeVer),
-			"sec-ch-ua-mobile":          "?0",
-			"sec-ch-ua-platform":        `"Linux"`,
-			"upgrade-insecure-requests": "1",
-			"user-agent":                s.userAgent,
-			"accept":                    "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
-			"sec-fetch-site":            "none",
-			"sec-fetch-mode":            "navigate",
-			"sec-fetch-user":            "?1",
-			"sec-fetch-dest":            "document",
-			"accept-encoding":           "gzip, deflate, br",
-			"accept-language":           "en-US,en;q=0.9",
-		}
-		if c := s.jar.get(s.domain); c != "" {
-			h["Cookie"] = c
-		}
-		return h
+	h := map[string]string{
+		"Host":                      s.domain,
+		"sec-ch-ua":                 fmt.Sprintf(`"Chromium";v=%q, "Google Chrome";v=%q, "Not-A.Brand";v="8"`, s.chromeVer, s.chromeVer),
+		"sec-ch-ua-mobile":          "?0",
+		"sec-ch-ua-platform":        `"Linux"`,
+		"upgrade-insecure-requests": "1",
+		"user-agent":                s.userAgent,
+		"accept":                    "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+		"sec-fetch-site":            "none",
+		"sec-fetch-mode":            "navigate",
+		"sec-fetch-user":            "?1",
+		"sec-fetch-dest":            "document",
+		"accept-encoding":           "gzip, deflate, br",
+		"accept-language":           "en-US,en;q=0.9",
 	}
+	if c := s.jar.get(s.domain); c != "" {
+		h["Cookie"] = c
+	}
+	return h
+}
 
 func (s *session) challengeHeaders() map[string]string {
 	chHost := extractHost(s.baseURL)
@@ -341,8 +341,9 @@ func (s *session) challengeHeaders() map[string]string {
 
 func (s *session) solveAndPost(ctx context.Context, inputs *challengeInputs) (*telemetryResponse, error) {
 	start := time.Now()
-	
+
 	// Solve the challenge based on type
+	var solution string
 	solution, err := s.solveChallenge(ctx, inputs)
 	if err != nil {
 		return nil, fmt.Errorf("waftoken: solve: %w", err)
@@ -379,7 +380,6 @@ func (s *session) solveAndPost(ctx context.Context, inputs *challengeInputs) (*t
 	headers := s.challengeHeaders()
 
 	var body []byte
-	var err error
 	if typeName == "verify" {
 		body, err = json.Marshal(payload)
 		if err != nil {
@@ -387,20 +387,20 @@ func (s *session) solveAndPost(ctx context.Context, inputs *challengeInputs) (*t
 		}
 	} else {
 		payload["solution"] = nil
-			var meta []byte
-			meta, err = json.Marshal(payload)
+		var meta []byte
+		meta, err = json.Marshal(payload)
 		if err != nil {
 			return nil, fmt.Errorf("waftoken: marshal solution metadata: %w", err)
 		}
 		var buf bytes.Buffer
 		w := multipart.NewWriter(&buf)
-			if err = w.WriteField("solution_data", solution); err != nil {
+		if err = w.WriteField("solution_data", solution); err != nil {
 			return nil, fmt.Errorf("waftoken: multipart solution_data: %w", err)
 		}
-			if err = w.WriteField("solution_metadata", string(meta)); err != nil {
+		if err = w.WriteField("solution_metadata", string(meta)); err != nil {
 			return nil, fmt.Errorf("waftoken: multipart solution_metadata: %w", err)
 		}
-			if err = w.Close(); err != nil {
+		if err = w.Close(); err != nil {
 			return nil, fmt.Errorf("waftoken: close multipart: %w", err)
 		}
 		body = buf.Bytes()
