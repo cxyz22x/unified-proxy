@@ -601,7 +601,7 @@ func (b *NvidiaBackend) ChatCompletion(ctx context.Context, req *protocol.OpenAI
 
 	opts := clipexec.Options{
 		SourceFormat:     sdktranslator.FormatOpenAI,
-		OriginalRequest:  req,
+		OriginalRequest:  body,
 	}
 
 	resp, err := b.exec.Execute(ctx, nil, clipReq, opts)
@@ -640,7 +640,7 @@ func (b *NvidiaBackend) ChatCompletionStream(ctx context.Context, req *protocol.
 
 	opts := clipexec.Options{
 		SourceFormat:     sdktranslator.FormatOpenAI,
-		OriginalRequest:  req,
+		OriginalRequest:  body,
 	}
 
 	streamResult, err := b.exec.ExecuteStream(ctx, nil, clipReq, opts)
