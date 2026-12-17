@@ -312,6 +312,26 @@ func (s *session) solveScrypt(ctx context.Context, input string, memory, difficu
 }
 
 func (s *session) browserHeaders() map[string]string {
+		h := map[string]string{
+			"Host":                      s.domain,
+			"sec-ch-ua":                 fmt.Sprintf(`"Chromium";v=%q, "Google Chrome";v=%q, "Not-A.Brand";v="8"`, s.chromeVer, s.chromeVer),
+			"sec-ch-ua-mobile":          "?0",
+			"sec-ch-ua-platform":        `"Linux"`,
+			"upgrade-insecure-requests": "1",
+			"user-agent":                s.userAgent,
+			"accept":                    "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+			"sec-fetch-site":            "none",
+			"sec-fetch-mode":            "navigate",
+			"sec-fetch-user":            "?1",
+			"sec-fetch-dest":            "document",
+			"accept-encoding":           "gzip, deflate, br",
+			"accept-language":           "en-US,en;q=0.9",
+		}
+		if c := s.jar.get(s.domain); c != "" {
+			h["Cookie"] = c
+		}
+		return h
+	}
 
 func (s *session) challengeHeaders() map[string]string {
 	chHost := extractHost(s.baseURL)
