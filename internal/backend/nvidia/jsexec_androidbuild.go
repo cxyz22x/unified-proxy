@@ -38,25 +38,26 @@ type webViewHSWLoader struct {
 	solvers map[string]*webViewHSWSolver
 }
 
+// webViewHSWBundle implements jsExecutor.HSWBundle for Android WebView
+type webViewHSWBundle struct {
+	location string
+	version  string
+	source   string
+}
+
+func (b *webViewHSWBundle) Close() {
+}
+
+func (b *webViewHSWBundle) HeapStats() jsExecutor.HSWHeapStats {
+	return jsExecutor.HSWHeapStats{}
+}
+
 // webViewHSWSolver implements jsExecutor.HSWSolver for Android WebView
 type webViewHSWSolver struct {
 	mu       sync.Mutex
 	location string
-	bundle   *jsExecutor.HSWBundle
+	bundle   jsExecutor.HSWBundle
 	loaded   bool
-}
-
-// jsExecutorHSWBundleAdapter adapts our HSWBundle to jsExecutor.HSWBundle interface
-type jsExecutorHSWBundleAdapter struct {
-	*HSWBundle
-}
-
-func (a *jsExecutorHSWBundleAdapter) Close() error {
-	return nil
-}
-
-func (a *jsExecutorHSWBundleAdapter) HeapStats() jsExecutor.HSWHeapStats {
-	return jsExecutor.HSWHeapStats{}
 }
 
 // NewWebViewExecutorImpl creates a WebView-based JSExecutor (Android only)
@@ -231,12 +232,10 @@ func (l *webViewHSWLoader) LoadSolver(ctx context.Context, location string) (jsE
 func (l *webViewHSWLoader) Load(ctx context.Context, url string) (jsExecutor.HSWBundle, error) {
 	// Extract location from URL if needed
 	location := url
-	return &jsExecutorHSWBundleAdapter{
-		HSWBundle: &HSWBundle{
-			Location: location,
-			Version:  "v1",
-			Source:   "// Bundle loaded from assets",
-		},
+	return &webViewHSWBundle{
+		location: location,
+		version:  "v1",
+		source:   "// Bundle loaded from assets",
 	}, nil
 }
 
@@ -246,10 +245,10 @@ func (s *webViewHSWSolver) ensureLoaded() error {
 	}
 	// Load hsw bundle from assets via JNI
 	// This would be implemented by calling JNI to load the bundle in WebView
-	s.bundle = &jsExecutor.HSWBundle{
-		Location: s.location,
-		Version:  "v1",
-		Source:   "// Loaded from assets",
+	s.bundle = &webViewHSWBundle{
+		location: s.location,
+		version:  "v1",
+		source:   "// Loaded from assets",
 	}
 	s.loaded = true
 	return nil
@@ -284,7 +283,7 @@ func (s *webViewHSWSolver) Crypto(ctx context.Context, rounds int, plain []byte)
 	// Call crypto via JNI
 	// Convert data to base64
 	b64 := base64.StdEncoding.EncodeToString(plain)
-	args := []string{string(rune(rounds)), b64}
+	args := []string{fmt.Sprintf("%d", rounds), b64}
 	result, err := callFunctionJNI("__hccrypto", args...)
 	if err != nil {
 		return nil, err
@@ -293,25 +292,22 @@ func (s *webViewHSWSolver) Crypto(ctx context.Context, rounds int, plain []byte)
 	return base64.StdEncoding.DecodeString(result)
 }
 
-func (s *webViewHSWSolver) Close() error {
+func (s *webViewHSWSolver) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return nil
 }
 
 func (s *webViewHSWSolver) Bundle() jsExecutor.HSWBundle {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.bundle == nil {
-		return &jsExecutorHSWBundleAdapter{
-			HSWBundle: &HSWBundle{
-				Location: s.location,
-				Version:  "v1",
-				Source:   "// Loaded from assets",
-			},
+		return &webViewHSWBundle{
+			location: s.location,
+			version:  "v1",
+			source:   "// Loaded from assets",
 		}
 	}
-	return &jsExecutorHSWBundleAdapter{HSWBundle: s.bundle}
+	return s.bundle
 }
 
 func (s *webViewHSWSolver) HeapStats() jsExecutor.HSWHeapStats {

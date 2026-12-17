@@ -544,8 +544,8 @@ func (a tlsClientAdapter) Do(req *http.Request) (*http.Response, error) {
 	freq.RemoteAddr = req.RemoteAddr
 	freq.RequestURI = req.RequestURI
 	
-	// TLS state - fhttp uses standard tls.ConnectionState
-	freq.TLS = req.TLS
+	// TLS state - fhttp.Request.TLS is ignored by HTTP client, set to nil
+	freq.TLS = nil
 	
 	// Set context on the request
 	freq = freq.WithContext(req.Context())
@@ -557,21 +557,23 @@ func (a tlsClientAdapter) Do(req *http.Request) (*http.Response, error) {
 	}
 
 	// Convert fhttp.Response to net/http.Response
+	// Note: fresp.TLS is *utls.ConnectionState, but http.Response.TLS is *crypto/tls.ConnectionState
+	// They have different structures; for client responses, TLS info is rarely needed.
 	resp := &http.Response{
-		Status:        fresp.Status,
-		StatusCode:    fresp.StatusCode,
-		Proto:         fresp.Proto,
-		ProtoMajor:    fresp.ProtoMajor,
-		ProtoMinor:    fresp.ProtoMinor,
-		Header:        http.Header(fresp.Header),
-		Body:          io.NopCloser(fresp.Body),
-		ContentLength: fresp.ContentLength,
+		Status:           fresp.Status,
+		StatusCode:       fresp.StatusCode,
+		Proto:            fresp.Proto,
+		ProtoMajor:       fresp.ProtoMajor,
+		ProtoMinor:       fresp.ProtoMinor,
+		Header:           http.Header(fresp.Header),
+		Body:             io.NopCloser(fresp.Body),
+		ContentLength:    fresp.ContentLength,
 		TransferEncoding: fresp.TransferEncoding,
-		Close:         fresp.Close,
-		Uncompressed:  fresp.Uncompressed,
-		Trailer:       http.Header(fresp.Trailer),
-		Request:       req,
-		TLS:           fresp.TLS,
+		Close:            fresp.Close,
+		Uncompressed:     fresp.Uncompressed,
+		Trailer:          http.Header(fresp.Trailer),
+		Request:          req,
+		TLS:              nil, // utls.ConnectionState != crypto/tls.ConnectionState
 	}
 	
 	return resp, nil
