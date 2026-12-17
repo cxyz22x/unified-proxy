@@ -20,14 +20,14 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     }
     
     // Find the WebViewBridge class
-    jclass cls = env->FindClass("com/unifiedproxy/vpn/WebViewBridge");
-    if (cls == nullptr) {
+    jclass cls = (*env)->FindClass(env, "com/unifiedproxy/vpn/WebViewBridge");
+    if (cls == NULL) {
         LOGE("Failed to find WebViewBridge class");
         return JNI_ERR;
     }
     
     g_webview_bridge_class = (jclass)(*env)->NewGlobalRef(env, cls);
-        (*env)->DeleteLocalRef(env, cls);
+    (*env)->DeleteLocalRef(env, cls);
     
     LOGD("JNI_OnLoad successful");
     return JNI_VERSION_1_6;
